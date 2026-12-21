@@ -2,10 +2,10 @@
 
 **Phase:** Project Phase 2 — Purchasing, Suppliers, thin Accounting integration, payments  
 **SRS mapping:** SRS sequence step 3 (“Purchasing and supplier ledgers”), with Accounting foundation (SRS step 4) introduced inside Phase 2 Gates P7–P8  
-**Status:** Gate **P0** blueprint — **P0.6 remediation, review round 2 + U16 Option A + final consistency review** (batch-independent cumulative commercial valuation; layer-scoped FIFO landed reversals; PostgreSQL-safe idempotency race recovery; zero-weight landed allocation; canonical supplier ledger / allocation / serialization rules; full landed AP recognition at finalize through Landed Cost Clearing; credit-note lifecycle; purchase closure; operational-record vs GL-journal boundary; module ownership). Not approved; pending owner review. **Gate P1 is not started and is not authorized** until the project owner provides explicit approval after independent review.  
+**Status:** Gate **P0** blueprint — **P0.6 remediation, review round 2 + U16 Option A + final consistency review + ChatGPT QA Phase 0 remediation** (batch-independent cumulative commercial valuation; layer-scoped FIFO landed reversals; PostgreSQL-safe idempotency race recovery; zero-weight landed allocation; canonical supplier ledger / allocation / serialization rules; full landed AP recognition at finalize through Landed Cost Clearing; credit-note lifecycle; purchase closure; operational-record vs GL-journal boundary; module ownership; semantic account roles before CoA; supplier/branch dimensions on journal lines). Not approved; pending owner review. **Gate P1 is not started and is not authorized** until the project owner provides explicit approval after independent review.
 **Depends on:** Phase 0, Phase 0.5, Phase 1 Stage 1A Catalog, Stage 1B Inventory Gates 1–5 (closed)  
 **Sources:** [`docs/MASTER-SRS.md`](MASTER-SRS.md), Discovery & Architecture Report, [`docs/PHASE-1-PLAN.md`](PHASE-1-PLAN.md), Gate 1–5 acceptance history, memory bank  
-**Last updated:** 2026-12-20 (P0 final documentation consistency review)
+**Last updated:** 2026-12-22 (ChatGPT QA Phase 0: account-role lifecycle and GL dimensions)
 
 ---
 
@@ -81,7 +81,7 @@ Deliver supplier master data, a unified purchase document with partial goods rec
 | U18 | Treatment of an unlinked landed price-reduction credit note | `price_adjustment` credit notes (§6.2) | **P6** for `price_adjustment` only | **Yes:** `return_in_transaction` and `return_subsequent` credit notes proceed; `price_adjustment` is rejected until U18 is decided |
 | U19 | Whether a return may target recognized commercial AP before open GRNI | Commercial return allocation (§7.2) and therefore the recognition cap (§5.2) | **None** while the documented waterfall stands; P6 implements the waterfall only. If the owner adopts the alternative before P6, P6 scope and tests change accordingly | **Not applicable:** the waterfall is a complete rule; no targeted mode exists unless approved |
 
-Other open items (U1–U9, U11–U13, U15) keep their gate notes in the table above; U5/U9/U11/U13 block **P7** CoA seeding only.
+Other open items (U1–U9, U11–U13, U15) keep their gate notes in the table above; U5/U9/U11/U13 block **P7** CoA seeding and role mapping only. They do not block P1–P6 operational records, which store semantic roles rather than CoA account IDs (§5.6.1).
 
 ### 2.4 Explicitly deferred (out of Phase 2)
 
@@ -119,6 +119,8 @@ Other open items (U1–U9, U11–U13, U15) keep their gate notes in the table ab
 
 **2026-12-20 return-allocation consistency check:** confirmed the documented GRNI → unpaid commercial AP → supplier credit waterfall as the only commercial return allocation (§7.2, unchanged policy); the §5.2 recognition-cap example was ambiguous about when the return happened relative to the second receipt and is restated with both orders (return when GRNI is open → recognizable 20; return when GRNI is 0 → recognizable 50). Return allocation is now stored in an insert-only `purchase_return_commercial_allocations` row per return (portions plus the before-balances) with deterministic CHECKs, and sub-ledger rows and GL journals (live and back-post) use the stored portions only. Exact open-GRNI formula including credit adjustments (§5.2); return-allocation acceptance matrix (§12). U19 raised for an optional owner-approved change (targeting recognized AP); not adopted.
 
+**2026-12-22 ChatGPT QA Phase 0 remediation:** P1–P6 source records now store immutable semantic account **roles**, not `chart_of_accounts` IDs (those tables do not exist until P7). Canonical role vocabulary, P7 role→account resolution, mapping freeze, back-post, and reversal-from-frozen-journal rules are in §5.6.1. Earlier wording that required frozen `debit_account_id` / `credit_account_id` (and reversal `*_account_id` fields) **before** a journal exists is superseded; posted journals remain the account-ID snapshot used for audit and later reversals. Journal lines gain nullable `supplier_id` and `branch_id`, with reconciliation rules in §5.3.1 / §9.4. U5/U9/U11/U13/U14/U17/U18/U19 status unchanged. U13's choice of freight-expense vs freight-clearing role must be decided before a `paid_expense` posting can freeze `credit_role`; this is flagged, not silently decided.
+
 ---
 
 ## 3. Architectural boundaries (mandatory)
@@ -137,7 +139,7 @@ Other open items (U1–U9, U11–U13, U15) keep their gate notes in the table ab
 | `Accounting` | Core, Branches (financial accounts may be branch-scoped), `app/Support` (implements the `app/Support/Accounting` contracts) | Purchasing, Suppliers, Inventory |
 | Inventory | Catalog, Branches | **Purchasing**, Suppliers, Accounting |
 
-**Accounting boundary:** `app/Support/Accounting` holds only contracts and DTOs: a journal-draft DTO built from account **roles** (e.g. `inventory`, `grni`, `ap_control`, `supplier_advances`, `landed_cost_clearing`, `landed_cost_variance`, `bank`), a `GeneralLedgerPoster` contract, and a financial-account lookup contract. Accounting (P7) implements them and maps roles to CoA accounts (U5). The contracts are introduced with the Accounting module in P7; during P1–P6 they do not exist yet and **no domain Action calls any poster** (§5.6), so Purchasing and Suppliers run without the Accounting module. Database-level FKs that cross modules (for example `supplier_payments.financial_account_id`) are created by the migration of the gate that introduces the referencing table, after the referenced table exists; they are not code dependencies.
+**Accounting boundary:** `app/Support/Accounting` holds only contracts and DTOs: a journal-draft DTO built from account **roles** (§5.6.1 canonical vocabulary), a `GeneralLedgerPoster` contract, and a financial-account lookup contract. Accounting (P7) implements them and maps roles to CoA accounts (U5). The contracts are introduced with the Accounting module in P7; during P1–P6 they do not exist yet and **no domain Action calls any poster** (§5.6), so Purchasing and Suppliers run without the Accounting module. P1–P6 records may still store semantic roles as plain strings; they never store CoA account IDs. Database-level FKs that cross modules (for example `supplier_payments.financial_account_id`) are created by the migration of the gate that introduces the referencing table, after the referenced table exists; they are not code dependencies.
 
 7. **Ownership (authoritative):**
 
@@ -585,9 +587,10 @@ Equivalently, as a roll-forward: recognitions (commercial invoice recognitions +
 
 **Dimensions vs GL control:**
 
-- **Supplier dimension:** every AP sub-ledger row carries `supplier_id`. Reconcile **per supplier**: `supplier_ap_balance(S)` equals the sum of GL AP control lines **tagged to S** (or the supplier sub-ledger roll-forward used as the dimension subsidiary).  
-- **Company aggregation:** `Σ_S supplier_ap_balance(S)` = GL AP **control account** balance (company).  
-- **Never** assert a single supplier’s balance against the unsegmented company-wide GL AP total.
+- **Supplier dimension:** every AP / GRNI / advance sub-ledger row carries `supplier_id`. From P7, every journal line whose `account_role` is `ap_control`, `grni`, or `supplier_advances` carries that same `supplier_id` (§9.4). Reconcile **per supplier and balance type**: the sub-ledger balance equals Σ (credit − debit) of GL lines with that control role **and** `supplier_id = S`.  
+- **Company aggregation:** `Σ_S` of those supplier-dimensioned balances = the company control-account balance. Company totals include NULL-branch lines; they do not add a second copy of the same lines.  
+- **Branch:** purchase-linked control lines carry the purchase `branch_id`. Company-wide openings, payments, and allocations use NULL `branch_id` and appear only in company (and supplier) totals, not in a branch total.  
+- **Never** assert a single supplier’s balance against the unsegmented company-wide GL control total.
 
 **Invariants:**
 
@@ -667,7 +670,65 @@ Every journal direction in this plan (for example `Dr Inventory / Cr GRNI`) is t
 3. **From P7 go-live,** each financial Action calls `GeneralLedgerPoster` inside its own domain transaction, after its domain rows are written. Domain rows and the journal commit or roll back together, and the GL-state columns are set in that transaction.  
 4. **One journal per posting source:** posting key = (`source_type`, `source_id`, `posting_purpose`), UNIQUE on `journal_entries`. Sources: opening, receipt, invoice recognition, return (commercial leg + landed reversals + dispositions + in-return credit notes), landed payable recognition, landed posting (including excluded and deferred dispositions — a closure itself has no journal), standalone credit note, payment, allocation / unallocation. A row that belongs to a larger source (for example an in-return credit note) stores that source's `journal_entry_id`.  
 5. **Idempotent posting and retries:** the poster locks the source row `FOR UPDATE`. If it is already posted it returns the existing journal; otherwise it inserts with `INSERT … ON CONFLICT (source_type, source_id, posting_purpose) DO NOTHING RETURNING id` and, if nothing returned, rolls back and reads the existing journal (the same PostgreSQL-safe pattern as §4.5.2). Then it sets `journal_entry_id` / `posted_to_gl` / `gl_posted_at` once. Re-running a post or back-post therefore never creates a second journal.  
-6. **Pending / unposted reconciliation:** until back-post completes, the reconciliation report shows, per control account and supplier, **sub-ledger balance − GL balance = Σ unposted domain rows**. After back-post, this difference must be 0. Any other difference is drift: acceptance fails, and the fix is reverse + new entry, never an edit.
+6. **Pending / unposted reconciliation:** until back-post completes, the reconciliation report shows, per control account and supplier, **sub-ledger balance − GL balance = Σ unposted domain rows**. After back-post, this difference must be 0. Any other difference is drift: acceptance fails, and the fix is reverse + new entry, never an edit.  
+7. **Roles before accounts:** P1–P6 source records store semantic roles (§5.6.1). They never require `chart_of_accounts` rows or account-ID foreign keys. Actual account IDs appear only on posted journal lines (and optional once-set posted snapshots) from P7.
+
+#### 5.6.1 Semantic account roles and CoA account IDs (authoritative lifecycle)
+
+**Problem this section closes.** Earlier P0 wording required P5/P6 records to freeze actual `debit_account_id` / `credit_account_id` values. Those IDs cannot exist before P7, because `chart_of_accounts` and owner-approved mappings (U5/U9/U11/U13, and U14/U17 where a role is still blocked) are introduced only in P7. That earlier requirement is **superseded**. P1–P6 preserve accounting meaning with stable roles. Actual account IDs are assigned only when a journal is posted.
+
+**Canonical role vocabulary.** Every Phase 2 journal line names exactly one of these roles. Names are lowercase snake_case strings and are immutable on the source record.
+
+| Role | Display name used in journals | First gate that stores it | Control account? | Branch-aware | Supplier dimension | Mapping controlled by |
+|------|-------------------------------|---------------------------|------------------|--------------|--------------------|------------------------|
+| `inventory` | Inventory | P4 (receive); P5/P6 (landed capitalize / reverse) | Yes | Yes — purchase / return branch | No | U5 |
+| `grni` | GRNI | P4 | Yes | Yes — purchase branch | Yes — purchase supplier | U5 |
+| `ap_control` | AP | P5 (landed recognition); P7 (invoice recognition); P2 opening GL | Yes | Purchase-linked lines: purchase branch. Opening AP: NULL (company-wide) | Yes | U5 |
+| `supplier_advances` | Supplier advances | P6 (return advance portion; credit-note excess); P8 (payments); U10 debit opening GL | Yes | Purchase-linked return/credit-note lines: purchase branch. Payments, allocations, openings: NULL | Yes | U5 |
+| `landed_cost_clearing` | Landed Cost Clearing | P5 | Yes | Yes — purchase branch | No | U5 |
+| `landed_cost_variance` | Landed Cost Variance | P5/P6 dispositions and reversals | No (P&L) | Yes — purchase branch | No | U14 for use; U5/U11 for code. **Unmapped and unused while U14 is pending** |
+| `freight_expense` | Freight expense | P5 `paid_expense` when U13 selects the P&L path | No (P&L) | Yes — purchase branch | No | U13 selects this role vs `freight_clearing`; U5 for code |
+| `freight_clearing` | Freight clearing | P5 `paid_expense` when U13 selects the clearing path | Yes (balance-sheet clearing) | Yes — purchase branch | No | U13 / U5 |
+| `accrued_landed_clearing` | Accrued landed clearing | P5 `accrued_clearing` | Yes | Yes — purchase branch | No | U17. **Role rejected while U17 is pending** |
+| `bank` | Bank / cash (financial-account counterpart) | P8 | Yes | Financial account's `branch_id` (NULL if that account is company-wide) | No | U5; resolved from `financial_accounts.chart_account_id`, not from a free client account id |
+| `opening_cutover_clearing` | Opening equity / cutover clearing | P7 opening GL | No | NULL (company-wide cutover) | No | U5 |
+
+`closed_period_variance` funding uses `landed_cost_variance` on both sides and produces **no journal** (§6.2). A semantic role is not permission to invent an account code or to post a blocked path.
+
+**Where roles are stored (immutable source meaning):**
+
+| Source | Role storage |
+|--------|----------------|
+| Receipt | Derived, not stored as account IDs: Dr `inventory` / Cr `grni`. Amount = receipt commercial cents |
+| Invoice recognition | Derived: Dr `grni` / Cr `ap_control` |
+| Return commercial leg | Derived from the stored `purchase_return_commercial_allocations` portions: Dr `grni` / `ap_control` / `supplier_advances` as applicable / Cr `inventory` |
+| Opening | Derived: credit opening Dr `opening_cutover_clearing` / Cr `ap_control`; debit opening (U10) Dr `supplier_advances` / Cr `opening_cutover_clearing` |
+| `purchase_expense_payable_recognitions` | `debit_role` = `landed_cost_clearing`, `credit_role` = `ap_control` |
+| `purchase_expense_postings` | `debit_role` / `credit_role` frozen from `event_type` + `funding_source` (capitalize: `inventory` / funding role; excluded or deferred disposition: `landed_cost_variance` / funding role). Funding role: `paid_expense` → `freight_expense` or `freight_clearing` per the U13 choice frozen on the expense; `supplier_ap` → `landed_cost_clearing`; `accrued_clearing` → `accrued_landed_clearing`; `closed_period_variance` → `landed_cost_variance` |
+| `purchase_expense_posting_reversals` | `source_debit_role` / `source_credit_role` copied from the original posting; `reversal_credit_role` = `inventory`; `reversal_debit_role` = source credit role, or `landed_cost_variance` when U11 substitution applies; `disposition_debit_role` = `landed_cost_variance` when `disposition_cents > 0` |
+| Credit notes | Derived from stored cents: Dr `ap_control` / `supplier_advances`; Cr `landed_cost_clearing` or `landed_cost_variance` |
+| Payment | Derived: Dr `supplier_advances` / Cr `bank` (bank counterpart = the payment's `financial_account_id`) |
+| Allocation / unallocation | Derived: Dr/Cr `ap_control` and `supplier_advances` |
+
+These role columns replace the earlier `*_account_id` columns on unposted P5/P6 records. Posted account-ID snapshots, if stored on the source for convenience, are nullable, set once when `journal_entry_id` is set, and are never required before P7.
+
+**U13 flag (not decided here).** A `paid_expense` posting cannot freeze `credit_role` until the owner chooses `freight_expense` or `freight_clearing`. Until that choice, creating such a posting is rejected. This is a consequence of the role lifecycle. It does **not** approve either U13 option, and it does not invent a placeholder role.
+
+**U14 / U17 interaction.** While U14 is pending, any Action that would store or post `landed_cost_variance` is rejected under the existing restricted-scope rules (§2.3.1). While U17 is pending, `accrued_clearing` / `accrued_landed_clearing` is rejected at expense creation. P7 must not map a blocked role to a placeholder account in order to post it.
+
+**P7 resolution.** After the owner approves the CoA and mappings:
+
+1. Accounting stores `account_role_mappings` (`role` UNIQUE, `chart_account_id`, `mapping_version`, `approved_at`, `approved_by`). `bank` is not given a single company-wide mapping; the poster resolves the source `financial_account_id` to that financial account's `chart_account_id`.
+2. `chart_of_accounts.control_role` is NULL or one role, UNIQUE when set. The mapped account's `control_role` must equal the mapping role for control accounts.
+3. The poster resolves each draft line's role through the **current approved** mapping version. Missing mapping, inactive account, role mismatch, or a still-blocked owner decision → the whole posting transaction fails. No placeholder account is used.
+4. The journal header stores `mapping_version`. Each line stores the resolved `account_id`, the source `account_role`, and the dimensions (§9.4). Those line values are immutable.
+5. P7 refuses to seed or post until the mappings required by the journals being posted exist and are owner-approved.
+
+**Back-post.** Back-post reads the stored roles and amounts, resolves them with the P7-approved mapping, and writes journals only. It does not rewrite operational records, recompute business amounts, change historical roles, or invent dimensions. One journal per posting key (§5.6 rules 4–5). Re-running or concurrently running back-post does not duplicate journals.
+
+**Reversals after a source is posted.** A later capitalization reversal uses the **account IDs frozen on the original posting's journal lines** for the roles being reversed. It does not consult a later live mapping. The only permitted departure is the already documented U11 substitution for a non-control source account that is inactive or in a closed period; the substitute account ID is then frozen on the reversal journal, and `account_substitution_reason` is recorded. Landed Cost Clearing is never substituted. If the original posting is not yet journaled (P6 return before P7), the reversal stores roles only; back-post journals the original posting before its reversals so the frozen IDs exist, and the reversal journal uses those IDs.
+
+**Posted audit.** The journal lines are the authoritative account-ID snapshot. A later mapping change does not alter an existing journal or the accounts selected by its reversal.
 
 | Allowed in P1–P6 | Not allowed in P1–P6 |
 |------------------|----------------------|
@@ -701,17 +762,17 @@ flowchart LR
 
 The flow applies from P7 (rule 3 of §5.6); in P1–P6 the `Post` edges do not exist.
 
-**P7 cutover / back-post scope** (one journal per posting key, §5.6 rules 4–5; processed in this order, oldest `occurred_at` first within each group; each source in its own transaction):
+**P7 cutover / back-post scope** (one journal per posting key, §5.6 rules 4–5; processed in this order, oldest `occurred_at` first within each group; each source in its own transaction). Back-post resolves each source's stored semantic roles through the approved P7 mapping (§5.6.1) and writes journals only:
 
 1. Opening-balance ledger rows (§8).  
 2. Receipts (Dr Inventory / Cr GRNI) — journals only; the P4 receipts, layers, and `grni` rows are not touched.  
 3. Invoice recognitions (Dr GRNI / Cr AP).  
-4. Return commercial + landed legs (§7).  
-5. **Landed expense payable recognitions** (Dr Landed Cost Clearing / Cr AP), then **landed-cost postings** (capitalization, excluded and deferred dispositions) and inventory-return reversals with their clearing dispositions (§6.2).  
+4. **Landed expense payable recognitions** (Dr Landed Cost Clearing / Cr AP), then **landed-cost postings** (capitalization, excluded and deferred dispositions).  
+5. Return commercial + landed legs (§7), including inventory-return reversals and their clearing dispositions. Reversal journals use the account IDs already frozen on the original posting journals.  
 6. Standalone landed supplier credit notes (§6.2); in-return notes are part of their return's journal.  
 7. Payments / allocations if any were staged domain-only.
 
-Ordering is for readability of the journal history only; correctness does not depend on it, because each journal balances on its own and controls are compared only after back-post completes.
+Each journal still balances on its own. Original landed postings are journaled **before** their reversals so reversal account selection can use the frozen original journal IDs (§5.6.1). Controls are compared only after back-post completes.
 
 Each back-post creates a new journal referencing the domain row; `posted_to_gl` flips true once. **Never rewrite** historical journal lines — corrections = reverse + new post. Reconciliation after cutover must include Inventory (commercial + capitalized landed net of reverses), GRNI, AP, advances, Landed Cost Clearing (must equal Σ open deferred for `supplier_ap` expenses, §6.2), and landed variance accounts (U5/U9/U11/U14).
 
@@ -919,7 +980,7 @@ Post-finalize returns never increase `D`. If `O = 0`, no further receive on this
 - Commercial waterfall §7.2 using `commercial_ap_open`.  
 - Compute `released_cents` per exact algorithm above.  
 - Reverse it FIFO across that layer's posting-layer links only (§6.2 “Layer-scoped FIFO capitalization reversal”).  
-- Each reversal credits Inventory and debits the original posting's frozen credit account; when that account is Landed Cost Clearing or Accrued landed clearing, the residual is reclassified to Landed Cost Variance in the same transaction unless covered by a supplier credit note (§6.2, §7.3). Supplier AP is never changed by the return.  
+- Each reversal credits Inventory and debits the original posting's frozen credit **role** (and, after posting, the account ID frozen on that posting's journal); when that role is `landed_cost_clearing` or `accrued_landed_clearing`, the residual is reclassified to Landed Cost Variance in the same transaction unless covered by a supplier credit note (§6.2, §7.3). Supplier AP is never changed by the return.
 - `deferred_remaining_i` and `capitalized_cum_i` unchanged (release is tracked by reversal rows).
 
 ---
@@ -1061,7 +1122,7 @@ One immutable, expense-level record of the supplier obligation for a landed expe
 | `source_type` / `source_id` | `purchase_expense_finalize` + the expense id (what caused it) |
 | Idempotency reference | The expense itself: finalize is a one-time status transition of `purchase_expenses` under the expense lock, and UNIQUE `purchase_expense_id` is the database guard. A repeated or concurrent finalize sees the expense already finalized (rejected, or returns the stored recognition) and can never insert a second row. If the finalize Action later adopts a client idempotency key, it follows §4.5 and is stored on the expense, not on R |
 | `supplier_ledger_entry_id` | The `ap` credit row (`payable_kind=landed_cost`, `entry_type=landed_payable_recognition`, §9.1.1) |
-| `debit_account_id` / `credit_account_id` | Frozen: Landed Cost Clearing / AP control |
+| `debit_role` / `credit_role` | Frozen semantic roles (§5.6.1): `landed_cost_clearing` / `ap_control`. No CoA account ID is stored before the recognition is journaled |
 | `journal_entry_id` + GL state columns | GL state rule (§9.1.1); NULL while domain-only, back-posted at P7 (§5.7) |
 | `created_at` / `created_by` | Audit |
 
@@ -1122,8 +1183,8 @@ purchase_expenses
 | `deferred_disposed_cents` | Deferred cents disposed (`deferred_disposition` only; 0 otherwise) |
 | `source_closure_id` | `purchase_closures` row for `deferred_disposition`; NULL otherwise |
 | `deferred_remaining_after_cents` | Snapshot of deferred pool after this event |
-| `debit_account_id` | Account debited by this event: Inventory for capitalize events; Landed Cost Variance (U14 proposal) for disposition events |
-| `credit_account_id` | Account credited by this event — frozen: Freight expense / clearing (`paid_expense`), **Landed Cost Clearing** (`supplier_ap`), Accrued landed clearing (`accrued_clearing`), or variance (`closed_period_variance`). **Never AP** |
+| `debit_role` | Semantic role debited by this event (§5.6.1): `inventory` for capitalize events; `landed_cost_variance` (U14 proposal) for disposition events. Earlier `debit_account_id` wording is superseded |
+| `credit_role` | Semantic role credited by this event — frozen from `funding_source`: `freight_expense` or `freight_clearing` (`paid_expense`, U13), `landed_cost_clearing` (`supplier_ap`), `accrued_landed_clearing` (`accrued_clearing`), or `landed_cost_variance` (`closed_period_variance`). **Never** `ap_control`. Earlier `credit_account_id` wording is superseded |
 | `funding_source` | `paid_expense` \| `supplier_ap` \| `accrued_clearing` \| `closed_period_variance` — frozen; drives return reversal (§7.3) |
 | `purchase_expense_payable_recognition_id` | **NOT NULL iff** `funding_source = supplier_ap`: the expense's recognition R (creditor and AP live on R, not on the posting). Postings are never payment targets |
 | `source_payment_id` | Optional original freight payment (`paid_expense`) |
@@ -1170,7 +1231,7 @@ Dr Landed Cost Variance (or owner-approved P&L; U14)   excluded_cents
 | Concern | Rule |
 |---------|------|
 | Inventory | **Never** debited; `amount_cents = 0`; zero link rows (enforced by composite FK above) |
-| Trace | Immutable `excluded_disposition` posting with `excluded_cents`, frozen accounts and funding source |
+| Trace | Immutable `excluded_disposition` posting with `excluded_cents`, frozen roles and funding source |
 | Landed AP | Unaffected. For `supplier_ap`, the excluded cents are already in AP through the full recognition at finalize; the disposition only empties that part of clearing |
 | Bank | Never touched |
 | Supplier sub-ledger | No entry. Commercial value of the returned goods is handled by §7.2 |
@@ -1239,15 +1300,15 @@ Both limits hold: per link, Σ reversals ≤ `ℓ.amount_cents` (step 5); per po
 | `original_posting_serial_id` | FK → `purchase_expense_posting_serials`; NOT NULL iff the layer is serialized |
 | `purchase_return_id` / `purchase_return_item_id` | Return that triggered the reversal |
 | `amount_cents` | Reversed cents (> 0) |
-| `source_debit_account_id` | Snapshot of the original posting's `debit_account_id` (Inventory) — history only |
-| `source_credit_account_id` | Snapshot of the original posting's `credit_account_id` — history only |
+| `source_debit_role` | Snapshot of the original posting's `debit_role` (`inventory`) — history only. Earlier `source_debit_account_id` wording is superseded |
+| `source_credit_role` | Snapshot of the original posting's `credit_role` — history only. Earlier `source_credit_account_id` wording is superseded |
 | `source_funding_source` / `source_payable_recognition_id` | Snapshots of the original posting's funding source and (for `supplier_ap`) its recognition R — history only |
-| `reversal_credit_account_id` | Account actually credited by the compensating JE (always Inventory = `source_debit_account_id`) |
-| `reversal_debit_account_id` | Account actually debited: equals `source_credit_account_id` (Landed Cost Clearing, Freight expense / clearing, Accrued landed clearing, or variance), or the U11 variance account when substituted. Never AP |
+| `reversal_credit_role` | Role credited by the compensating journal (always `inventory` = `source_debit_role`) |
+| `reversal_debit_role` | Role debited: equals `source_credit_role`, or `landed_cost_variance` when U11 substitution applies. Never `ap_control`. After the original posting is journaled, the reversal journal uses that journal's frozen account IDs (§5.6.1) |
 | `credit_note_covered_cents` | Part of the slice offset in the same transaction by a supplier credit note on R (§7.3); 0 otherwise |
-| `disposition_cents` | Part of the slice reclassified Dr Landed Cost Variance (U14 proposal) / Cr `reversal_debit_account_id`. For clearing / liability debit accounts (Landed Cost Clearing, Accrued landed clearing): `credit_note_covered_cents + disposition_cents = amount_cents`. For P&L debit accounts (Freight expense, variance): both 0 |
-| `disposition_debit_account_id` | Landed Cost Variance (U14 proposal); NULL when `disposition_cents = 0` |
-| `account_substitution_reason` | NULL, or `u11_source_account_unusable` when `reversal_debit_account_id ≠ source_credit_account_id` |
+| `disposition_cents` | Part of the slice reclassified Dr `landed_cost_variance` (U14 proposal) / Cr `reversal_debit_role`. For clearing / liability roles: `credit_note_covered_cents + disposition_cents = amount_cents`. For P&L roles (`freight_expense`, `landed_cost_variance`): both 0 |
+| `disposition_debit_role` | `landed_cost_variance` (U14 proposal); NULL when `disposition_cents = 0` |
+| `account_substitution_reason` | NULL, or `u11_source_account_unusable` when `reversal_debit_role ≠ source_credit_role` |
 | `journal_entry_id` | Compensating JE including the disposition lines (GL state rule, §9.1.1) |
 | `created_at` / `created_by` | Audit |
 
@@ -1528,9 +1589,9 @@ A return produces two independent legs that share one `Cr Inventory` total: the 
 
 #### Landed leg — driven only by the original posting's frozen snapshot
 
-For each FIFO slice of `s` cents from link ℓ of posting P, the debit side is P's frozen `credit_account_id` (copied to the reversal's `source_*` fields). Live supplier or account configuration is never consulted. Bank is never debited because freight was paid earlier. Commercial AP, landed AP, and opening AP are **never** touched by the landed leg (U16 Option A).
+For each FIFO slice of `s` cents from link ℓ of posting P, the debit side is P's frozen `credit_role` (copied to the reversal's `source_*` fields). After P is journaled, the reversal uses the account IDs frozen on P's journal lines (§5.6.1). Live supplier configuration and a later mapping change are never consulted. Bank is never debited because freight was paid earlier. Commercial AP, landed AP, and opening AP are **never** touched by the landed leg (U16 Option A).
 
-**Step 1 — capitalization reversal** (always): Dr `reversal_debit_account_id` `s` / Cr Inventory `s`.
+**Step 1 — capitalization reversal** (always): Dr `reversal_debit_role` `s` / Cr `inventory` `s`.
 
 **Step 2 — clearing disposition** (same transaction, only when the debit account is a balance-sheet clearing or liability account): the debit left in that account is reclassified, so returns never leave a residual in clearing and never reduce a liability on their own.
 
@@ -1559,7 +1620,7 @@ Variance account in step 2 = U14 proposal (pending). Credit-note coverage `c` co
 **L1 — Freight previously paid, capitalized from Freight expense:**
 
 ```
-Dr Freight expense            5,000      # = P.source_credit_account_id
+Dr Freight expense            5,000      # = P.source_credit_role (`freight_expense`)
    Cr Inventory                       5,000
 # No disposition (P&L account). No supplier ledger, no Bank.
 ```
@@ -1714,8 +1775,8 @@ Only one controlled opening cutover batch per supplier per books-start unless ow
 | Step | Rule |
 |------|------|
 | Books start | `cutover_at`; openings `as_of ≤ cutover_at` |
-| Back-post | Idempotent by posting key (`source_type`, `source_id`, `posting_purpose`), §5.6; scope and order in §5.7 (openings, receipts, invoice recognitions, returns with landed reversals / dispositions / in-return credit notes, landed payable recognitions, landed postings incl. excluded and deferred dispositions, standalone credit notes, payments/allocations). Journals only — no operational row is created or changed |
-| Reconcile | Per §5.3 / §5.3.1: per-supplier `ap` (commercial + full landed recognitions net of credit notes and allocations + opening) / `grni` / `advance` vs supplier-dimensioned GL; company `Σ_S supplier_ap_balance(S)` = GL AP control; Inventory vs receipt/serial valuation; GL Landed Cost Clearing = Σ open `deferred_remaining` of `supplier_ap` expenses; variance nets |
+| Back-post | Idempotent by posting key (`source_type`, `source_id`, `posting_purpose`), §5.6; scope and order in §5.7 (openings, receipts, invoice recognitions, landed payable recognitions and postings, then returns with landed reversals / dispositions / in-return credit notes, standalone credit notes, payments/allocations). Resolves stored semantic roles (§5.6.1). Journals only — no operational row is created or changed |
+| Reconcile | Per §5.3 / §5.3.1 / §9.4: per-supplier `ap` (commercial + full landed recognitions net of credit notes and allocations + opening) / `grni` / `advance` vs GL lines with the matching control role and the same `supplier_id`; per branch where `branch_id` is set; company `Σ_S supplier_ap_balance(S)` = GL AP control, counting each line once; Inventory vs receipt/serial valuation; GL Landed Cost Clearing = Σ open `deferred_remaining` of `supplier_ap` expenses; variance nets |
 | Drift | Fail acceptance; fix via reverse + new entry — **never** edit posted rows |
 
 ---
@@ -1776,11 +1837,11 @@ The same GL-state rule (`journal_entry_id` / `posted_to_gl` / `gl_posted_at` set
 | `purchase_expenses` | purchase_id, funding_source, creditor_supplier_id (`supplier_ap`), status (`draft` → `finalized` once); **no** singular capitalization snapshot |
 | `purchase_expense_allocations` | expense_id, purchase_item_id, amount E_i (immutable after finalize), override_id nullable, optional cached per-line pool counters (derived from postings, §6.2); UNIQUE `(id, expense_id)` |
 | `purchase_expense_allocation_overrides` | append-only manual override record: expense_id, user_id, reason, share vector, created_at (§6.1) |
-| `purchase_expense_payable_recognitions` | U16 Option A (§6.2): uuid, purchase_expense_id **UNIQUE**, purchase_id, creditor_supplier_id, amount_cents > 0, currency, recognized_on, source_type/source_id, supplier_ledger_entry_id, accounts, GL state; UNIQUE `(id, creditor_supplier_id)` and `(id, purchase_expense_id, creditor_supplier_id)`; append-only |
-| `purchase_expense_postings` | immutable per event (§6.2); **no** `purchase_receipt_id`; purchase_expense_allocation_id (expense line, NOT NULL), event_type (incl. `deferred_disposition`), amount_cents, excluded_cents, deferred_disposed_cents, source_closure_id, accounts (credit never AP), funding_source, purchase_expense_payable_recognition_id (NOT NULL iff `supplier_ap`); UNIQUE `(id, event_type)`; partial UNIQUE once-only events per line |
+| `purchase_expense_payable_recognitions` | U16 Option A (§6.2): uuid, purchase_expense_id **UNIQUE**, purchase_id, creditor_supplier_id, amount_cents > 0, currency, recognized_on, source_type/source_id, supplier_ledger_entry_id, `debit_role` / `credit_role` (§5.6.1), GL state; UNIQUE `(id, creditor_supplier_id)` and `(id, purchase_expense_id, creditor_supplier_id)`; append-only. No CoA account FK before posting |
+| `purchase_expense_postings` | immutable per event (§6.2); **no** `purchase_receipt_id`; purchase_expense_allocation_id (expense line, NOT NULL), event_type (incl. `deferred_disposition`), amount_cents, excluded_cents, deferred_disposed_cents, source_closure_id, `debit_role` / `credit_role` (credit never `ap_control`), funding_source, purchase_expense_payable_recognition_id (NOT NULL iff `supplier_ap`); UNIQUE `(id, event_type)`; partial UNIQUE once-only events per line |
 | `purchase_expense_posting_layers` | posting_id, posting_event_type, purchase_receipt_item_id, amount_cents > 0 (sole receipt link); composite FK to postings `(id, event_type)` restricted to capitalize events |
 | `purchase_expense_posting_serials` | posting_layer_id, serial_unit_id, amount_cents (required for serialized layers) |
-| `purchase_expense_posting_reversals` | append-only FIFO slices (§6.2); original_posting_layer_id (canonical) + original_posting_id (composite FK); original_posting_serial_id; source_* snapshots; reversal_* actual accounts; credit_note_covered_cents / disposition_cents / disposition account; return refs (no AP fields) |
+| `purchase_expense_posting_reversals` | append-only FIFO slices (§6.2); original_posting_layer_id (canonical) + original_posting_id (composite FK); original_posting_serial_id; source_* role snapshots; reversal_* roles; credit_note_covered_cents / disposition_cents / disposition role; return refs (no AP fields). Account IDs live on the posted journal |
 | `purchase_expense_credit_notes` | append-only (§6.2): uuid, credit_note_kind, recognition id + expense id + creditor (one composite FK), amount_cents > 0, ap_cents / advance_cents, clearing_cents / variance_cents, purchase_return_id (required for return kinds), supplier document number, date, reason, idempotency (standalone kinds), GL state |
 | `purchase_returns` | idempotency_key UNIQUE, payload_hash, payload_canon_version (§4.5); UNIQUE `(id, purchase_id)`; GL state |
 | `purchase_return_commercial_allocations` | §7.2: purchase_return_id **UNIQUE**, purchase_id (composite FK to the return), commercial_return_cents, grni_portion_cents, ap_portion_cents, advance_portion_cents, grni_before_cents, commercial_ap_open_before_cents; CHECKs for sum and waterfall formulas; deferred constraint trigger: exactly one per return; insert-only |
@@ -1797,7 +1858,38 @@ The same GL-state rule (`journal_entry_id` / `posted_to_gl` / `gl_posted_at` set
 
 ### 9.4 Accounting (P7+)
 
-SRS §11 Accounting minimal set: `chart_of_accounts`, `financial_accounts`, `journal_entries`, `journal_entry_lines`. Bank reconciliation UI / inter-account transfers may remain thin or deferred past P9 if AP proof does not need them.
+MASTER-SRS Accounting schema, extended only as required for Phase 2 posting and reconciliation. Bank reconciliation UI / inter-account transfers may remain thin or deferred past P9 if AP proof does not need them.
+
+| Table | Important columns |
+|-------|-------------------|
+| `chart_of_accounts` | code, name, account_type, parent_id, `control_role` nullable UNIQUE when set (§5.6.1) |
+| `account_role_mappings` | role UNIQUE, chart_account_id, mapping_version, approved_at, approved_by. `bank` is resolved from the financial account, not from this table |
+| `financial_accounts` | chart_account_id, branch_id nullable, account_name |
+| `journal_entries` | reference, date, description, status, source_type, source_id, posting_purpose, mapping_version; UNIQUE `(source_type, source_id, posting_purpose)` |
+| `journal_entry_lines` | journal_entry_id, account_id, account_role, debit, credit, `supplier_id` nullable, `branch_id` nullable |
+
+**Why columns on the line, not a separate dimension table.** Phase 2 needs only supplier and branch reconciliation. A general analytic-dimension framework is out of scope. Nullable columns on `journal_entry_lines` keep each control line self-describing and avoid a second join that could double-count.
+
+**Dimension rules:**
+
+| Rule | Enforcement |
+|------|-------------|
+| Copied from the source, never from free client input | Poster reads supplier/branch from the source document (purchase, recognition creditor, opening, payment, financial account) |
+| `ap_control`, `grni`, `supplier_advances` | `supplier_id` NOT NULL and equal to the source supplier/creditor |
+| Any other role | `supplier_id` NULL |
+| Purchase-linked sources (receipt, invoice recognition, return, landed recognition/posting/reversal/credit note) | `branch_id` = purchase `branch_id` on every line |
+| Openings | `branch_id` NULL (company-wide cutover) |
+| Payments | Advance line: supplier set, `branch_id` NULL. Bank line: `branch_id` = financial account `branch_id` (NULL if company-wide) |
+| Allocations / unallocations | Supplier set on AP and advance lines; `branch_id` NULL |
+| Missing or mismatched dimension | Posting transaction fails; no journal and no GL-state flip |
+| Cross-table role checks | Application validation plus a constraint trigger. A plain CHECK cannot read `chart_of_accounts` or the source row |
+
+**Reconciliation aggregations (no double counting):**
+
+- Per supplier and balance type: sub-ledger `ap` / `grni` / `advance` for S = Σ lines whose `account_role` is the matching control role and `supplier_id = S`. Summing those supplier totals equals the company control account. Do not also add the company total on top of the supplier totals.
+- Per branch: same aggregation restricted to `branch_id = B`. NULL-branch lines are excluded from every branch total and included in the company total.
+- Unposted domain rows remain outside GL totals until posted (§5.6 rule 6).
+- A supplier balance is compared only with GL lines tagged to that supplier.
 
 ### 9.5 Support
 
@@ -1834,9 +1926,9 @@ SRS §11 Accounting minimal set: `chart_of_accounts`, `financial_accounts`, `jou
 | **Scope** | PHASE-2-PLAN + SRS/memory consistency; decision register; P0 remediation |
 | **Exclusions** | All application code, migrations, packages |
 | **Deps** | Discovery §Q approvals |
-| **Acceptance** | Docs reviewed; owner authorizes P1 |
+| **Acceptance** | Docs reviewed; owner authorizes P1. Blueprint also requires: P1–P6 records can be specified with semantic roles and without CoA account rows (§5.6.1); blocked U14/U17 roles cannot be posted through a placeholder mapping; journal lines carry supplier and branch dimensions as specified in §9.4; MASTER-SRS Accounting schema matches §9.4 |
 
-**Status:** P0.6 review round 2 remediated blueprint with U16 Option A and the final consistency review incorporated — awaiting owner review; **not approved**. **Gate P1 is not started and not authorized** until explicit owner approval.
+**Status:** P0.6 review round 2 remediated blueprint with U16 Option A, the final consistency review, and the ChatGPT QA Phase 0 account-role / dimension remediation incorporated — awaiting owner review; **not approved**. **Gate P1 is not started and not authorized** until explicit owner approval.
 
 ---
 
@@ -1890,9 +1982,9 @@ SRS §11 Accounting minimal set: `chart_of_accounts`, `financial_accounts`, `jou
 
 | | |
 |--|--|
-| **Scope** | Expenses; §6.1 algorithm + residual; overrides (incl. zero-weight rule); `purchase_expense_payable_recognitions` (U16 Option A); postings (incl. excluded / deferred disposition, and deferred disposition inside `ClosePurchase` / finalize-after-close), posting-layer links, per-serial rows; apply to serials + bulk receipt layers |
+| **Scope** | Expenses; §6.1 algorithm + residual; overrides (incl. zero-weight rule); `purchase_expense_payable_recognitions` (U16 Option A); postings (incl. excluded / deferred disposition, and deferred disposition inside `ClosePurchase` / finalize-after-close), posting-layer links, per-serial rows; apply to serials + bulk receipt layers. Records store semantic roles (§5.6.1), not CoA account IDs. `paid_expense` postings require the U13 role choice |
 | **Tests** | §12 landed allocation, landed recognition / clearing, and closure matrices; partial-receive finalize; sold serial unchanged (U4) |
-| **Deps** | P4; U16 resolved (**Option A approved 2026-12-19**); **U14** (pending) and **U17** (pending). Full scope needs both. A restricted scope (no excluded/deferred dispositions; `accrued_clearing` disabled) may start **only with explicit owner authorization** (§2.3.1) |
+| **Deps** | P4; U16 resolved (**Option A approved 2026-12-19**); **U14** (pending) and **U17** (pending). Full scope needs both. A restricted scope (no excluded/deferred dispositions; `accrued_clearing` disabled) may start **only with explicit owner authorization** (§2.3.1). **U13** must be chosen before a `paid_expense` posting can freeze `credit_role` (§5.6.1); this dependency is flagged and is not an approval of either freight treatment |
 | **Acceptance** | Allocation matches documented math |
 
 ---
@@ -1912,11 +2004,11 @@ SRS §11 Accounting minimal set: `chart_of_accounts`, `financial_accounts`, `jou
 
 | | |
 |--|--|
-| **Scope** | Accounting module; CoA (after U5); financial accounts; `app/Support/Accounting` contracts + `GeneralLedgerPoster` implementation (§5.6); posting/reverse; live posting for all financial Actions; idempotent back-post of P2–P6 rows (journals only); `RecognizeSupplierInvoice` with `purchase_invoice_recognitions` (§5.2); opening GL cutover §8 |
+| **Scope** | Accounting module; CoA and `account_role_mappings` (after U5 and related mapping decisions); financial accounts; `app/Support/Accounting` contracts + `GeneralLedgerPoster` implementation (§5.6 / §5.6.1); posting/reverse; live posting for all financial Actions; idempotent back-post of P2–P6 rows (journals only, from stored roles); journal-line supplier/branch dimensions (§9.4); `RecognizeSupplierInvoice` with `purchase_invoice_recognitions` (§5.2); opening GL cutover §8 |
 | **Exclusions** | Re-creating or altering receipts, stock movements, layers, postings, or sub-ledger rows |
-| **Tests** | Debit=credit; immutability; one journal per posting key under retries and concurrent back-post; sub-ledger↔GRNI/AP/advance/clearing controls; unposted-difference report reaches 0; recognition cap and idempotency (§12) |
-| **Deps** | P2–P6 domain data paths; U5 (and U9/U11/U13 account mapping) |
-| **Acceptance** | §5.2–5.3, §5.6, and §8 satisfied |
+| **Tests** | Debit=credit; immutability; one journal per posting key under retries and concurrent back-post; role resolution and mapping freeze; journal-line dimensions; sub-ledger↔GRNI/AP/advance/clearing controls; unposted-difference report reaches 0; recognition cap and idempotency (§12) |
+| **Deps** | P2–P6 domain data paths; U5 (and U9/U11/U13 account mapping). P7 refuses to seed or post until the mappings required by the journals being posted are owner-approved |
+| **Acceptance** | §5.2–5.3, §5.6, §5.6.1, §8, and §9.4 satisfied |
 
 ---
 
@@ -1966,6 +2058,35 @@ PostgreSQL `stockmanager_testing` only; no `migrate:fresh` on app DB. Concurrenc
 | Receive after partial invoice recognition | Still Dr Inventory / Cr GRNI only; `commercial_ap_open` unchanged by receive |
 | Back-post of P4 receipts (P7) | One journal per receipt; re-run and concurrent runs create none extra (posting-key UNIQUE); no receipt / stock / layer / ledger row created or changed |
 | Unposted reconciliation before back-post | Sub-ledger − GL = Σ unposted rows per control and supplier; 0 after back-post |
+
+**Account-role lifecycle (P0 blueprint / P5–P7)**
+
+| Scenario | Expected |
+|----------|----------|
+| P4 receipt / P5 posting / P6 reversal created before CoA exists | Source rows stored with semantic roles only; no `chart_of_accounts` FK required; `posted_to_gl=false` |
+| P7 seed or post while a required mapping is missing or unapproved | Refused; no placeholder account |
+| Unresolved or owner-blocked role (`landed_cost_variance` while U14 pending; `accrued_landed_clearing` while U17 pending) | Operation rejected; no journal |
+| `paid_expense` posting while U13 role choice is pending | Rejected; neither freight role is invented |
+| Back-post of a P5/P6 row | Roles resolved deterministically; one journal per posting key; source roles and amounts unchanged |
+| Re-run or concurrent back-post | No duplicate journal; source rows unchanged |
+| Posted journal | Lines retain the `account_id` used at posting time and the `mapping_version` |
+| Mapping changed after a journal exists | Existing journal unchanged; a later reversal of that source uses the frozen original journal account IDs, not the new mapping |
+| Restricted U14/U17 paths | Remain rejected until approved |
+
+**Journal-line dimensions (P7 live post and P2–P6 back-post)**
+
+| Scenario | Expected |
+|----------|----------|
+| AP, GRNI, and supplier-advance control lines | Each carries the correct `supplier_id` |
+| Receipt, return, landed posting, invoice recognition | Every line carries the purchase `branch_id` |
+| Credit / debit opening | `branch_id` NULL; supplier set on the AP or advance line |
+| Payment | Advance line: supplier set, branch NULL; bank line branch = financial account branch |
+| Missing or mismatched supplier/branch | Posting fails atomically; no journal; source remains unposted |
+| Per-supplier reconciliation | Sub-ledger `ap` / `grni` / `advance` equals GL lines with the same role and `supplier_id` |
+| Per-branch reconciliation | Branch totals use lines with that `branch_id`; NULL-branch lines excluded from branch totals |
+| Company control total | Equals the sum of supplier-dimensioned balances; each line counted once |
+| Live post vs back-post | Identical role and dimension semantics |
+| Retry or concurrent back-post | Dimensions preserved; no duplicate journal |
 
 **Commercial invoice recognition (P7)**
 
@@ -2162,7 +2283,7 @@ PostgreSQL `stockmanager_testing` only; no `migrate:fresh` on app DB. Concurrenc
 
 ## 15. Approval gate (P0 … P0.6)
 
-**Planning artifact:** this file (2026-12-20 P0 final consistency review, on top of P0.6 round 2 + U16 Option A). Open owner decisions with gate impact: U10, U14, U17, U18 (§2.3.1), plus U5/U9/U11/U13 for P7 CoA. U19 (optional change to return targeting) is open but blocks no gate while the documented waterfall stands.  
+**Planning artifact:** this file (2026-12-22 ChatGPT QA Phase 0 remediation, on top of the 2026-12-20 consistency reviews, P0.6 round 2, and U16 Option A). Open owner decisions with gate impact: U10, U14, U17, U18 (§2.3.1), plus U5/U9/U11/U13 for P7 CoA and role mapping. U13 must also be chosen before a `paid_expense` posting can freeze its credit role (§5.6.1); that choice is not made here. U19 (optional change to return targeting) is open but blocks no gate while the documented waterfall stands.  
 **Gate P1 is not started and is not authorized** until the project owner provides explicit approval after independent review of this document. Completing documentation remediation does **not** constitute P0 approval or implementation authorization.
 
 Safeguards: no app DB reset; no weakening BranchContext; StockLedger remains sole stock writer; no Gate 1–5 Action behavior changes without separate defect-driven approval; ten §2.1 decisions unchanged.
