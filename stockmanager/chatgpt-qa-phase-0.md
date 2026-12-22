@@ -23,7 +23,7 @@ Do not assume a previous summary is authoritative. Verify the relevant sections 
 4. Do not silently resolve owner decisions U10, U14, U17, U18, U19, U5, U9, U11, or U13. Preserve their current status and restricted-scope rules.
 5. Do not use placeholder accounts or invent account codes to bypass pending owner decisions.
 6. Do not authorize, start, or implement P1. P0 approval and P1 implementation authorization are separate owner decisions. The documents must continue to state that **P1 is NOT STARTED and NOT AUTHORIZED**.
-7. Keep the edits narrowly scoped to the two blockers below and the necessary cross-document references, schema notes, and acceptance criteria. Avoid unrelated cleanup or redesign.
+7. Keep the edits narrowly scoped to the three blockers below and the necessary cross-document references, schema notes, and acceptance criteria. Avoid unrelated cleanup or redesign.
 8. Preserve existing terminology and document structure where practical. Where a rule is superseded, explicitly identify the old wording as superseded rather than leaving contradictory instructions.
 
 ## Blocker 1 — Account-role lifecycle before the CoA exists
@@ -117,14 +117,76 @@ Add explicit acceptance tests for:
 - P7 live posting and P2–P6 back-post produce identical dimension semantics.
 - Posting retries and concurrent back-posts preserve dimensions and do not duplicate journals.
 
+## Blocker 3 — Branch ownership of supplier payments and allocations
+
+### Finding
+
+The current plan assigns purchase-linked AP/GRNI/advance movements to the purchase branch, but assigns supplier payment and allocation supplier-control lines to `branch_id = NULL`. This means payments and allocations that settle a branch's supplier liability disappear from that branch's supplier-control reconciliation. It also leaves the branch ownership of an unallocated supplier advance ambiguous.
+
+A payment has three distinct branch concepts that must not be conflated:
+
+- **Supplier-balance / settlement branch:** the branch whose supplier liability or advance is affected.
+- **Financial-account branch:** the branch that owns the cash/bank account used for the outflow; it may be null for a company-wide account.
+- **Target purchase branch:** the branch owning the purchase payable being settled.
+
+### Approved policy and required documentation outcome
+
+The owner has approved the following Phase 2 policy: **supplier payments are branch-owned, and cross-branch allocations are prohibited**. Do not present this as a pending owner decision.
+
+1. Add mandatory `settlement_branch_id` to `supplier_payments`. Every supplier payment must identify exactly one settlement branch.
+2. A branch-specific financial account may pay only for its own branch: its `branch_id` must equal `settlement_branch_id`. A company-wide financial account (`branch_id = NULL`) may pay on behalf of the selected settlement branch.
+3. A payment's supplier-advance sub-ledger row and corresponding supplier-advance GL line use `settlement_branch_id`, not null.
+4. An allocation may target only a commercial purchase, landed-expense payable recognition, or other supported payable whose branch equals the payment's `settlement_branch_id`. Reject a cross-branch allocation atomically before any ledger or GL effect.
+5. The AP and supplier-advance GL lines created by an allocation use the same settlement/purchase branch. For a permitted allocation these are the same branch.
+6. An unallocated payment remains a supplier advance owned by its `settlement_branch_id`; it must not become a company-wide/null-branch advance merely because it has not yet been allocated.
+7. An unallocation/reversal must reverse the original allocation using the original allocation's branch attribution. It must not derive a new branch from current payment or purchase state.
+8. Keep purchase-linked receipt, GRNI, invoice recognition, return, and landed-cost payable movements attributed to the purchase branch.
+9. Keep company-wide supplier opening balances attributed to `branch_id = NULL`, as currently specified. Do not silently redistribute opening balances among branches.
+10. Apply the same authoritative branch attribution to `supplier_ledger_entries` and `journal_entry_lines`. Branch IDs must be derived from locked source records and validated server-side; they are not client-selectable dimensions.
+11. Define the resulting reconciliation semantics: branch-level supplier AP/GRNI/advance balances include payment and allocation movements attributed to that branch; company-wide/null-branch opening balances are separately identified and included exactly once in company totals. Do not describe a null-branch payment/allocation as branch-reconciled.
+12. This policy provides branch-level supplier balance reconciliation; it does **not** by itself promise a fully balanced independent trial balance for each branch. If full branch-level books are required later, design explicit inter-branch due-to/due-from or clearing entries as a separate approved scope. Do not invent those accounts or add that mechanism to Phase 2.
+13. A single payment has one settlement branch in Phase 2. A payment split across multiple branches, or a branch-specific bank account paying another branch's liability, is cross-branch settlement and must be rejected. Record any future multi-branch payment distribution/inter-branch settlement as deferred scope requiring a separate design and owner approval.
+
+### Required acceptance coverage
+
+Add explicit acceptance tests for:
+
+- A payment from a branch-specific financial account is accepted when its branch matches `settlement_branch_id`.
+- A payment from a company-wide financial account can settle the selected branch.
+- A branch-specific financial account whose branch differs from `settlement_branch_id` is rejected atomically.
+- Payment creation requires a valid `settlement_branch_id`.
+- An unallocated payment's supplier advance is attributed to its settlement branch in both sub-ledger and GL.
+- Allocation to a payable in the same branch succeeds and both AP/advance movements carry that branch.
+- Allocation to a payable in another branch is rejected atomically, with no partial allocation, sub-ledger row, or journal.
+- Unallocation reverses the original allocation with the original branch attribution.
+- Branch-level supplier reconciliation includes payment and allocation movements and reconciles to GL for the same supplier, balance type, and branch.
+- Company-wide opening balances remain null-branch and are included exactly once in company totals.
+- Live posting and P7 back-posting use identical settlement-branch semantics.
+- Concurrent payment/allocation operations preserve the same purchase/payment lock-order rules and cannot bypass the branch check.
+
+### Superseded wording to reconcile
+
+Update any wording that currently says supplier payments, payment allocations, or their supplier-control lines use `branch_id = NULL`. Null branch remains valid for company-wide opening balances and for the bank/cash GL line when the financial account itself is company-wide. The bank/cash line's branch is always the financial account's own branch (or null for a company-wide account); it is not automatically copied from `settlement_branch_id`.
+
+### Cross-document references
+
+Reconcile at least:
+
+- Master SRS Accounting schema and branch-dimension rules.
+- Phase 2 §5.3, §5.5, §5.6, §6.2, §8.2, §9.1.1, §9.4, payment/allocation schema, and all affected worked examples.
+- Supplier ledger ownership and the Purchasing/Accounting module boundary.
+- Branch-level and company-level reconciliation reports and acceptance criteria.
+
+Do not introduce a generic analytic-dimensions framework.
+
 ## Cross-document consistency checklist
 
 After making the two changes, review both documents together and ensure:
 
 - Master SRS and Phase 2 Plan describe the same account-role lifecycle.
-- Master SRS and Phase 2 Plan describe the same journal-line dimension schema.
+- Master SRS and Phase 2 Plan describe the same journal-line dimension schema and the approved supplier-payment settlement-branch policy.
 - Phase 2 §3 module dependencies remain acyclic; Purchasing/Suppliers do not import Accounting internals.
-- P1–P6 remain operational/sub-ledger stages with no Accounting poster dependency.
+- P1–P6 remain operational/sub-ledger stages with no Accounting poster dependency.\n- Supplier payments have one mandatory settlement branch; same-branch allocations only; cross-branch settlement is rejected in Phase 2.\n- Payment supplier-control lines use settlement branch; bank/cash lines use financial-account branch (or null for company-wide accounts).\n- Supplier ledger and GL branch dimensions agree for payments, allocations, and unallocations.
 - P7 introduces account mappings, journal posting, and back-posting.
 - U5/U9/U11/U13 account-code decisions remain pending where currently pending.
 - U14/U17/U18 restricted paths remain blocked as documented.
