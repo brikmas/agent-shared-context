@@ -2,10 +2,10 @@
 
 **Phase:** Project Phase 2 — Purchasing, Suppliers, thin Accounting integration, payments  
 **SRS mapping:** SRS sequence step 3 (“Purchasing and supplier ledgers”), with Accounting foundation (SRS step 4) introduced inside Phase 2 Gates P7–P8  
-**Status:** Gate **P0** blueprint — **P0.6 remediation, review round 2 + U16 Option A + final consistency review + ChatGPT QA Phase 0 remediation** (batch-independent cumulative commercial valuation; layer-scoped FIFO landed reversals; PostgreSQL-safe idempotency race recovery; zero-weight landed allocation; canonical supplier ledger / allocation / serialization rules; full landed AP recognition at finalize through Landed Cost Clearing; credit-note lifecycle; purchase closure; operational-record vs GL-journal boundary; module ownership; semantic account roles before CoA; supplier/branch dimensions on journal lines). Not approved; pending owner review. **Gate P1 is not started and is not authorized** until the project owner provides explicit approval after independent review.
+**Status:** Gate **P0** blueprint — **P0.6 remediation, review round 2 + U16 Option A + final consistency review + ChatGPT QA Phase 0 remediation** (batch-independent cumulative commercial valuation; layer-scoped FIFO landed reversals; PostgreSQL-safe idempotency race recovery; zero-weight landed allocation; canonical supplier ledger / allocation / serialization rules; full landed AP recognition at finalize through Landed Cost Clearing; credit-note lifecycle; purchase closure; operational-record vs GL-journal boundary; module ownership; semantic account roles before CoA; supplier/branch dimensions on journal lines; settlement-branch ownership of supplier payments). Not approved; pending owner review. **Gate P1 is not started and is not authorized** until the project owner provides explicit approval after independent review.
 **Depends on:** Phase 0, Phase 0.5, Phase 1 Stage 1A Catalog, Stage 1B Inventory Gates 1–5 (closed)  
 **Sources:** [`docs/MASTER-SRS.md`](MASTER-SRS.md), Discovery & Architecture Report, [`docs/PHASE-1-PLAN.md`](PHASE-1-PLAN.md), Gate 1–5 acceptance history, memory bank  
-**Last updated:** 2026-12-22 (ChatGPT QA Phase 0: account-role lifecycle and GL dimensions)
+**Last updated:** 2026-12-22 (ChatGPT QA Phase 0: settlement-branch ownership of supplier payments)
 
 ---
 
@@ -70,6 +70,7 @@ Deliver supplier master data, a unified purchase document with partial goods rec
 | U17 | **OWNER DECISION REQUIRED** — whether Option A also applies to **accrued** landed expenses whose creditor is not yet known (`accrued_clearing`) | Today an accrued expense credits Accrued landed clearing only when cents are capitalized, so the deferred and excluded share of the accrual is not on the books — the same gap U16 closed for supplier-owed expenses. Recommended: apply the same pattern (finalize Dr Landed Cost Clearing / Cr Accrued landed liability for the full amount; reclass to supplier AP when the creditor is known). Until decided, the `accrued_clearing` funding source is **disabled** (§2.3.1); the capitalize-time behavior documented in §6.2 / §7.3 is the proposed fallback, not an approved one. **Still pending** |
 | U18 | **OWNER DECISION REQUIRED** — accounting for a landed-expense **price reduction** credit note that is **not** linked to a returned quantity (`price_adjustment`, §6.2 “Supplier credit notes”) | Proposed default: Dr AP / Cr Landed Cost Variance (recovery to P&L); inventory carrying value and the deferred pool unchanged. Alternative: reduce landed cost of goods still on hand and of the deferred pool pro rata (needs a new negative-capitalization event; not designed). Consequence of the default: goods on hand keep the original landed cost; later deferred consumption still capitalizes the original amount. **Still pending** — gate impact §2.3.1 |
 | U19 | **OWNER DECISION REQUESTED (optional change)** — whether an authorized commercial return may **target recognized commercial AP** (matching the supplier's credit note against an earlier invoice) instead of following the GRNI-first waterfall | Documented rule since P0.2 (2026-12-16), **unchanged**: every commercial return follows GRNI → unpaid commercial AP → supplier credit (§7.2) with no user choice. Both options give the same total supplier obligation (GRNI + commercial AP); they differ in how much later invoicing fits under open GRNI (§7.2 "Document-matching consequence"). Adopting the alternative would add an explicit, permissioned allocation mode to the return and its `purchase_return_commercial_allocations` row, change the recognition-cap examples, and require new tests; it is **not** adopted. Gate impact §2.3.1 |
+| U20 | **OWNER DECISION REQUIRED** — how a branch-owned supplier payment may settle company-wide opening AP | Approved payment policy (§5.5): every payment has one `settlement_branch_id`, and an allocation may target only a payable of that same branch. Opening balances remain `branch_id = NULL` and must not be silently redistributed among branches (§8.1). Those two rules cannot both be satisfied by allocating a branch-owned advance to a null-branch opening. This plan does **not** choose a resolution. Until U20 is decided, `AllocatePayment` rejects `allocation_target = opening_ap`. Payment, unallocated advance, and same-branch commercial/landed allocation proceed. Gate impact §2.3.1 |
 
 #### 2.3.1 Open decisions — affected behavior and gate impact
 
@@ -80,6 +81,7 @@ Deliver supplier master data, a unified purchase document with partial goods rec
 | U17 | Whether accrued (creditor-unknown) landed expenses follow the Option A pattern | `accrued_clearing` finalize, capitalization, dispositions, returns (§6.2, §7.3) | **P5/P6** for `accrued_clearing` only | **Yes:** `accrued_clearing` funding is rejected at expense creation until U17 is decided; `paid_expense` and `supplier_ap` proceed |
 | U18 | Treatment of an unlinked landed price-reduction credit note | `price_adjustment` credit notes (§6.2) | **P6** for `price_adjustment` only | **Yes:** `return_in_transaction` and `return_subsequent` credit notes proceed; `price_adjustment` is rejected until U18 is decided |
 | U19 | Whether a return may target recognized commercial AP before open GRNI | Commercial return allocation (§7.2) and therefore the recognition cap (§5.2) | **None** while the documented waterfall stands; P6 implements the waterfall only. If the owner adopts the alternative before P6, P6 scope and tests change accordingly | **Not applicable:** the waterfall is a complete rule; no targeted mode exists unless approved |
+| U20 | How a branch-owned payment may settle null-branch opening AP | `allocation_target = opening_ap` (§5.5, §8.1) | **P8** for opening-AP allocation only | **Yes:** P8 records payments and same-branch commercial/landed allocations; opening-AP allocation is rejected until U20 is decided. Openings themselves stay null-branch |
 
 Other open items (U1–U9, U11–U13, U15) keep their gate notes in the table above; U5/U9/U11/U13 block **P7** CoA seeding and role mapping only. They do not block P1–P6 operational records, which store semantic roles rather than CoA account IDs (§5.6.1).
 
@@ -89,6 +91,7 @@ Other open items (U1–U9, U11–U13, U15) keep their gate notes in the table ab
 - Separate GRN **module**; receipt batches implement partial GRN (§4.4)  
 - Sales/POS, customers, sales returns/warranty  
 - Full financial statement suite beyond AP aging, supplier statement, inventory **cost-basis** valuation, and thin TB/GL needed to prove posting  
+- Multi-branch payment distribution, branch-specific bank accounts paying another branch, and inter-branch due-to/due-from or clearing books. Phase 2 supplier-balance reconciliation is branch-attributed; it is not a fully balanced independent trial balance per branch (§5.5)  
 - Multi-currency; NativePHP/offline; Activitylog package; Spatie teams; `reserved_quantity`; partial **transfer** receipts; manufacturer-scoped IMEI  
 - Catalog tax / supplier-SKU / purchase-UOM conversion  
 - Domain events bus (unless a gate proves need)  
@@ -120,6 +123,8 @@ Other open items (U1–U9, U11–U13, U15) keep their gate notes in the table ab
 **2026-12-20 return-allocation consistency check:** confirmed the documented GRNI → unpaid commercial AP → supplier credit waterfall as the only commercial return allocation (§7.2, unchanged policy); the §5.2 recognition-cap example was ambiguous about when the return happened relative to the second receipt and is restated with both orders (return when GRNI is open → recognizable 20; return when GRNI is 0 → recognizable 50). Return allocation is now stored in an insert-only `purchase_return_commercial_allocations` row per return (portions plus the before-balances) with deterministic CHECKs, and sub-ledger rows and GL journals (live and back-post) use the stored portions only. Exact open-GRNI formula including credit adjustments (§5.2); return-allocation acceptance matrix (§12). U19 raised for an optional owner-approved change (targeting recognized AP); not adopted.
 
 **2026-12-22 ChatGPT QA Phase 0 remediation:** P1–P6 source records now store immutable semantic account **roles**, not `chart_of_accounts` IDs (those tables do not exist until P7). Canonical role vocabulary, P7 role→account resolution, mapping freeze, back-post, and reversal-from-frozen-journal rules are in §5.6.1. Earlier wording that required frozen `debit_account_id` / `credit_account_id` (and reversal `*_account_id` fields) **before** a journal exists is superseded; posted journals remain the account-ID snapshot used for audit and later reversals. Journal lines gain nullable `supplier_id` and `branch_id`, with reconciliation rules in §5.3.1 / §9.4. U5/U9/U11/U13/U14/U17/U18/U19 status unchanged. U13's choice of freight-expense vs freight-clearing role must be decided before a `paid_expense` posting can freeze `credit_role`; this is flagged, not silently decided.
+
+**2026-12-22 ChatGPT QA Phase 0 Blocker 3:** owner-approved policy recorded — supplier payments are branch-owned. `supplier_payments.settlement_branch_id` is mandatory; a branch-specific financial account may pay only for its own branch; a company-wide account may pay for the selected settlement branch; unallocated advances stay on that settlement branch; allocations to commercial or landed payables must match that branch; cross-branch allocation is rejected atomically; unallocation reuses the original allocation's stored branch. Earlier wording that payment and allocation supplier-control lines use `branch_id = NULL` is superseded. Bank/cash lines still use the financial account's own branch (or NULL if the account is company-wide). Opening balances stay null-branch. Allocating a branch-owned payment to null-branch opening AP is raised as **U20** and is rejected until decided; it is not silently resolved. Full inter-branch books remain deferred.
 
 ---
 
@@ -580,7 +585,7 @@ Equivalently, as a roll-forward: recognitions (commercial invoice recognitions +
 **Opening AP settlement:**
 
 1. Supplier payment still Dr advances / Cr Bank (full amount).  
-2. Allocation targets `allocation_target=opening_ap` with `supplier_opening_balance_id` (credit-side opening document, §9.1): Dr AP (`payable_kind=opening`) / Cr advances.  
+2. Allocation targets `allocation_target=opening_ap` with `supplier_opening_balance_id` (credit-side opening document, §9.1): Dr AP (`payable_kind=opening`) / Cr advances. **Until U20 is decided this allocation is rejected**, because the payment is branch-owned and the opening remains null-branch (§5.5).  
 3. Allocations append-only; may not exceed `opening_ap_open(S)`.  
 4. Supplier **statement** shows opening AP as a distinct line type (cutover opening), separate from purchase invoices (commercial AP) and landed-expense bills (landed AP, one line per recognition with its credit notes and allocations).  
 5. Debit openings (U10) post to `advance`, **not** into `supplier_ap_balance`.
@@ -589,7 +594,7 @@ Equivalently, as a roll-forward: recognitions (commercial invoice recognitions +
 
 - **Supplier dimension:** every AP / GRNI / advance sub-ledger row carries `supplier_id`. From P7, every journal line whose `account_role` is `ap_control`, `grni`, or `supplier_advances` carries that same `supplier_id` (§9.4). Reconcile **per supplier and balance type**: the sub-ledger balance equals Σ (credit − debit) of GL lines with that control role **and** `supplier_id = S`.  
 - **Company aggregation:** `Σ_S` of those supplier-dimensioned balances = the company control-account balance. Company totals include NULL-branch lines; they do not add a second copy of the same lines.  
-- **Branch:** purchase-linked control lines carry the purchase `branch_id`. Company-wide openings, payments, and allocations use NULL `branch_id` and appear only in company (and supplier) totals, not in a branch total.  
+- **Branch:** purchase-linked control lines carry the purchase `branch_id`. Payment and allocation supplier-control lines carry the payment's `settlement_branch_id` (§5.5). Company-wide openings use NULL `branch_id` and appear only in company (and supplier) totals, not in a branch total. Earlier wording that payments and allocations use NULL `branch_id` is superseded.  
 - **Never** assert a single supplier’s balance against the unsegmented company-wide GL control total.
 
 **Invariants:**
@@ -617,21 +622,46 @@ Equivalently, as a roll-forward: recognitions (commercial invoice recognitions +
 
 | Entity | Role |
 |--------|------|
-| `supplier_payments` | Outflow from `financial_account_id`; full amount → advance first |
-| `supplier_payment_allocations` | amount > 0; target ∈ {commercial purchase, landed expense payable recognition, opening AP}; sum ≤ payment |
+| `supplier_payments` | Outflow from `financial_account_id`; mandatory `settlement_branch_id`; full amount → advance first, owned by that settlement branch |
+| `supplier_payment_allocations` | amount > 0; target ∈ {commercial purchase, landed expense payable recognition, opening AP}; sum ≤ payment; target branch must equal the payment settlement branch |
 
 **Naming note:** Earlier drafts used `payment_allocations` and `purchase_payment_allocations`. Those names are **retired** for Purchasing. Sales/AR may keep its own `payment_allocations` table (MASTER-SRS Sales section) — different module, different FK targets. Phase 2 Purchasing/P8 uses **only** `supplier_payment_allocations`.
 
 **Locked Phase 2 approach:**
 
 1. Payment: Dr Supplier advances / Cr Bank (full amount).  
-2. Allocation: Dr AP / Cr advances for the targeted open amount (`commercial_ap_open`, `landed_ap_open(R)` on that recognition, or `opening_ap_open(O)` on that opening document).  
+2. Allocation: Dr AP / Cr advances for the targeted open amount (`commercial_ap_open` or `landed_ap_open(R)` on that recognition). `opening_ap_open(O)` remains a documented target type, but allocation to it is rejected while U20 is pending.  
 3. Over-allocate rejected. Append-only.  
 4. Commercial return credits (§7.2) and landed credit notes (§7.3) never edit allocation rows. Cash refund of advance = U12.
 
+**Approved settlement-branch policy (2026-12-22).** Supplier payments are branch-owned. Cross-branch allocation is prohibited in Phase 2. This is not a pending owner decision.
+
+Three branch concepts stay distinct:
+
+| Concept | Source | Used for |
+|---------|--------|----------|
+| Settlement branch | `supplier_payments.settlement_branch_id` (mandatory, exactly one) | Supplier-advance ownership; AP/advance lines of the payment and of its allocations |
+| Financial-account branch | `financial_accounts.branch_id` (NULL if the account is company-wide) | Bank/cash GL line only |
+| Target purchase branch | Purchase `branch_id` of a commercial purchase or of a landed recognition's purchase | Same-branch allocation check |
+
+Rules:
+
+1. Every payment stores one `settlement_branch_id`. The operator selects it; the server validates that the user may operate that branch and then stores it. Later GL and ledger dimensions are copied from the stored payment, not taken as a free client dimension.
+2. If the financial account has a `branch_id`, it must equal `settlement_branch_id`. A company-wide account (`branch_id` NULL) may pay for the selected settlement branch. A branch-specific account paying another branch is rejected atomically.
+3. The payment's `advance` sub-ledger row and supplier-advance GL line use `settlement_branch_id`, never NULL. An unallocated payment remains a supplier advance of that settlement branch.
+4. The bank/cash GL line uses the financial account's own `branch_id`, or NULL when the account is company-wide. It is not copied from `settlement_branch_id`.
+5. An allocation to commercial AP or landed AP is allowed only when the target purchase branch equals the payment `settlement_branch_id`. The recognition's branch is its purchase branch, even when the creditor differs from the purchase supplier. Cross-branch allocation is rejected atomically before any allocation row, ledger row, or journal.
+6. Allocation AP and advance lines use that same settlement/purchase branch.
+7. Unallocation copies `branch_id` from the original allocation row. It does not re-derive the branch from the current payment or purchase.
+8. Purchase-linked receipt, GRNI, invoice recognition, return, and landed-payable movements stay on the purchase branch.
+9. Opening balances stay `branch_id = NULL`. They are not redistributed among branches.
+10. One payment has one settlement branch. Splitting a payment across branches is deferred and rejected.
+11. This policy supports branch-level supplier AP/GRNI/advance reconciliation. It does not create a fully balanced independent trial balance for each branch. Inter-branch due-to/due-from entries are out of Phase 2.
+12. **U20 (pending):** allocating a branch-owned payment to null-branch opening AP is rejected until the owner decides how those two rules interact. Opening-AP settlement remains documented as the intended target type, but it is not executable while U20 is open.
+
 #### 5.5.1 `supplier_payment_allocations` integrity
 
-**Columns:** `id`, `uuid`, `supplier_payment_id`, `supplier_id`, `entry_kind` ∈ {`allocate`, `unallocate`}, `reverses_allocation_id` (nullable), `allocation_target` ∈ {`commercial_purchase`, `landed_expense_payable`, `opening_ap`}, `purchase_id` (nullable), `purchase_expense_payable_recognition_id` (nullable), `supplier_opening_balance_id` (nullable), `amount_cents`, `created_at`, `created_by`, GL state columns as in §9.1.1.
+**Columns:** `id`, `uuid`, `supplier_payment_id`, `supplier_id`, `branch_id` (frozen settlement/target branch), `entry_kind` ∈ {`allocate`, `unallocate`}, `reverses_allocation_id` (nullable), `allocation_target` ∈ {`commercial_purchase`, `landed_expense_payable`, `opening_ap`}, `purchase_id` (nullable), `purchase_expense_payable_recognition_id` (nullable), `supplier_opening_balance_id` (nullable), `amount_cents`, `created_at`, `created_by`, GL state columns as in §9.1.1.
 
 | Rule | Enforcement |
 |------|-------------|
@@ -639,7 +669,9 @@ Equivalently, as a roll-forward: recognitions (commercial invoice recognitions +
 | Payment supplier = allocation supplier | Composite FK `(supplier_payment_id, supplier_id)` → `supplier_payments(id, supplier_id)` (UNIQUE on that pair) |
 | Target supplier = allocation supplier | Composite FKs: `(purchase_id, supplier_id)` → `purchases(id, supplier_id)`; `(purchase_expense_payable_recognition_id, supplier_id)` → `purchase_expense_payable_recognitions(id, creditor_supplier_id)`; `(supplier_opening_balance_id, supplier_id)` → `supplier_opening_balances(id, supplier_id)` |
 | Landed target is the expense-level payable | Only recognition rows can be referenced; there is no FK path from allocations to `purchase_expense_postings`, so a capitalization posting can never be a payment target |
-| Opening target is a credit-side opening | Application check under lock: `side = credit` (debit openings are advances, not AP) |
+| Opening target is a credit-side opening | Application check under lock: `side = credit` (debit openings are advances, not AP). While U20 is pending, `opening_ap` allocation is rejected |
+| Same-branch target | Under the payment lock, then the target lock: commercial and landed targets must have purchase `branch_id` equal to `supplier_payments.settlement_branch_id`. Mismatch rejects the whole transaction. Stored allocation `branch_id` equals that settlement branch |
+| Unallocate branch | Copied from the original allocation's stored `branch_id`; never recomputed |
 | Amount positive | CHECK `amount_cents > 0` |
 | `unallocate` references its original | CHECK: `entry_kind = unallocate` ⇔ `reverses_allocation_id IS NOT NULL`; same payment and same target as the original (application check) |
 | Not above open payable | Inside the transaction: compute the target's open amount (`commercial_ap_open`, `landed_ap_open(R)` net of allocations and credit notes, or `opening_ap_open(O)`) and reject if `amount_cents` exceeds it |
@@ -684,7 +716,7 @@ Every journal direction in this plan (for example `Dr Inventory / Cr GRNI`) is t
 | `inventory` | Inventory | P4 (receive); P5/P6 (landed capitalize / reverse) | Yes | Yes — purchase / return branch | No | U5 |
 | `grni` | GRNI | P4 | Yes | Yes — purchase branch | Yes — purchase supplier | U5 |
 | `ap_control` | AP | P5 (landed recognition); P7 (invoice recognition); P2 opening GL | Yes | Purchase-linked lines: purchase branch. Opening AP: NULL (company-wide) | Yes | U5 |
-| `supplier_advances` | Supplier advances | P6 (return advance portion; credit-note excess); P8 (payments); U10 debit opening GL | Yes | Purchase-linked return/credit-note lines: purchase branch. Payments, allocations, openings: NULL | Yes | U5 |
+| `supplier_advances` | Supplier advances | P6 (return advance portion; credit-note excess); P8 (payments); U10 debit opening GL | Yes | Purchase-linked return/credit-note lines: purchase branch. Payment and allocation lines: payment `settlement_branch_id`. Debit openings (U10): NULL | Yes | U5 |
 | `landed_cost_clearing` | Landed Cost Clearing | P5 | Yes | Yes — purchase branch | No | U5 |
 | `landed_cost_variance` | Landed Cost Variance | P5/P6 dispositions and reversals | No (P&L) | Yes — purchase branch | No | U14 for use; U5/U11 for code. **Unmapped and unused while U14 is pending** |
 | `freight_expense` | Freight expense | P5 `paid_expense` when U13 selects the P&L path | No (P&L) | Yes — purchase branch | No | U13 selects this role vs `freight_clearing`; U5 for code |
@@ -707,8 +739,8 @@ Every journal direction in this plan (for example `Dr Inventory / Cr GRNI`) is t
 | `purchase_expense_postings` | `debit_role` / `credit_role` frozen from `event_type` + `funding_source` (capitalize: `inventory` / funding role; excluded or deferred disposition: `landed_cost_variance` / funding role). Funding role: `paid_expense` → `freight_expense` or `freight_clearing` per the U13 choice frozen on the expense; `supplier_ap` → `landed_cost_clearing`; `accrued_clearing` → `accrued_landed_clearing`; `closed_period_variance` → `landed_cost_variance` |
 | `purchase_expense_posting_reversals` | `source_debit_role` / `source_credit_role` copied from the original posting; `reversal_credit_role` = `inventory`; `reversal_debit_role` = source credit role, or `landed_cost_variance` when U11 substitution applies; `disposition_debit_role` = `landed_cost_variance` when `disposition_cents > 0` |
 | Credit notes | Derived from stored cents: Dr `ap_control` / `supplier_advances`; Cr `landed_cost_clearing` or `landed_cost_variance` |
-| Payment | Derived: Dr `supplier_advances` / Cr `bank` (bank counterpart = the payment's `financial_account_id`) |
-| Allocation / unallocation | Derived: Dr/Cr `ap_control` and `supplier_advances` |
+| Payment | Derived: Dr `supplier_advances` (branch = `settlement_branch_id`) / Cr `bank` (bank counterpart = the payment's `financial_account_id`; branch = that account's `branch_id`, or NULL if company-wide) |
+| Allocation / unallocation | Derived: Dr/Cr `ap_control` and `supplier_advances`, both on the allocation's stored `branch_id` |
 
 These role columns replace the earlier `*_account_id` columns on unposted P5/P6 records. Posted account-ID snapshots, if stored on the source for convenience, are nullable, set once when `journal_entry_id` is set, and are never required before P7.
 
@@ -1758,7 +1790,7 @@ Apply §7.1 (commercial) and §6.1 (landed) receipt-layer release math; decremen
 - **Not** classified as commercial purchase AP or landed-cost AP.  
 - P7+ GL: Dr Opening equity/cutover clearing (U5), Cr AP (supplier-dimensioned).  
 - Included in `supplier_ap_balance(S)` and supplier statements as “Opening balance”.  
-- Settled only via `supplier_payment_allocations` with `allocation_target=opening_ap` (§5.3.1 / §5.5).
+- Intended settlement is `supplier_payment_allocations` with `allocation_target=opening_ap` (§5.3.1 / §5.5). While U20 is pending, that allocation is rejected; the opening itself remains recorded and null-branch.  
 
 **Debit opening (U10 — proposed supported, owner confirm):** supplier prepaid / debit balance at cutover (**advance**, not AP).
 
@@ -1776,7 +1808,7 @@ Only one controlled opening cutover batch per supplier per books-start unless ow
 |------|------|
 | Books start | `cutover_at`; openings `as_of ≤ cutover_at` |
 | Back-post | Idempotent by posting key (`source_type`, `source_id`, `posting_purpose`), §5.6; scope and order in §5.7 (openings, receipts, invoice recognitions, landed payable recognitions and postings, then returns with landed reversals / dispositions / in-return credit notes, standalone credit notes, payments/allocations). Resolves stored semantic roles (§5.6.1). Journals only — no operational row is created or changed |
-| Reconcile | Per §5.3 / §5.3.1 / §9.4: per-supplier `ap` (commercial + full landed recognitions net of credit notes and allocations + opening) / `grni` / `advance` vs GL lines with the matching control role and the same `supplier_id`; per branch where `branch_id` is set; company `Σ_S supplier_ap_balance(S)` = GL AP control, counting each line once; Inventory vs receipt/serial valuation; GL Landed Cost Clearing = Σ open `deferred_remaining` of `supplier_ap` expenses; variance nets |
+| Reconcile | Per §5.3 / §5.3.1 / §9.4: per-supplier `ap` (commercial + full landed recognitions net of credit notes and allocations + opening) / `grni` / `advance` vs GL lines with the matching control role and the same `supplier_id`; per branch where `branch_id` is set, including payment and allocation movements of that settlement branch; null-branch openings included exactly once in company totals; company `Σ_S supplier_ap_balance(S)` = GL AP control, counting each line once; Inventory vs receipt/serial valuation; GL Landed Cost Clearing = Σ open `deferred_remaining` of `supplier_ap` expenses; variance nets |
 | Drift | Fail acceptance; fix via reverse + new entry — **never** edit posted rows |
 
 ---
@@ -1805,7 +1837,7 @@ All other sections reference this definition. Append-only.
 | `payable_kind` | ∈ {`commercial`, `landed_cost`, `opening`}; CHECK NOT NULL **iff** `balance_type = ap` |
 | `entry_type` | NOT NULL ∈ {`receipt`, `invoice_recognition`, `return_grni`, `return_ap`, `return_advance`, `landed_payable_recognition`, `landed_credit_note`, `opening_credit`, `opening_debit`, `payment`, `allocation`, `unallocation`, `refund` (U12), `correction`} |
 | `debit_cents`, `credit_cents` | Integer cents; CHECK both ≥ 0 and exactly one > 0 |
-| `branch_id` | Purchase branch for purchase-linked rows; NULL for company-level rows (openings, payments, allocations to openings) |
+| `branch_id` | Purchase branch for purchase-linked rows, including landed recognition, credit-note, return, receipt, and invoice-recognition rows. Payment rows and allocation/unallocation rows use the payment `settlement_branch_id` (unallocation copies the original allocation branch). NULL only for company-wide opening rows. Earlier wording that payments and allocations use NULL `branch_id` is superseded |
 | `purchase_id` | Required for `grni` rows and `payable_kind = commercial`; optional context for landed rows; NULL for opening rows |
 | `source_type`, `source_id` | NOT NULL; the originating document (receipt, `purchase_invoice_recognitions` row, return, landed payable recognition, landed credit note, opening, payment, allocation). Landed postings, their reversals, and closures never create supplier ledger rows |
 | `purchase_expense_payable_recognition_id` | Required when `payable_kind = landed_cost` (the recognition credit **and** every allocation / unallocation / credit-note debit against that recognition) |
@@ -1846,8 +1878,8 @@ The same GL-state rule (`journal_entry_id` / `posted_to_gl` / `gl_posted_at` set
 | `purchase_returns` | idempotency_key UNIQUE, payload_hash, payload_canon_version (§4.5); UNIQUE `(id, purchase_id)`; GL state |
 | `purchase_return_commercial_allocations` | §7.2: purchase_return_id **UNIQUE**, purchase_id (composite FK to the return), commercial_return_cents, grni_portion_cents, ap_portion_cents, advance_portion_cents, grni_before_cents, commercial_ap_open_before_cents; CHECKs for sum and waterfall formulas; deferred constraint trigger: exactly one per return; insert-only |
 | `purchase_return_items` | return_id, purchase_item_id, **purchase_receipt_item_id**, quantity (milli-units), serial_unit_id nullable, commercial_return_cents, landed_return_cents |
-| `supplier_payments` | P8: supplier_id, amount_cents, financial_account_id, paid_at, …; UNIQUE `(id, supplier_id)` |
-| `supplier_payment_allocations` | P8: canonical definition in §5.5.1 |
+| `supplier_payments` | P8: supplier_id, amount_cents, financial_account_id, `settlement_branch_id` NOT NULL, paid_at, …; UNIQUE `(id, supplier_id)` |
+| `supplier_payment_allocations` | P8: canonical definition in §5.5.1, including frozen `branch_id` |
 
 `supplier_ledger_entries` is defined only in §9.1.1.
 
@@ -1879,15 +1911,15 @@ MASTER-SRS Accounting schema, extended only as required for Phase 2 posting and 
 | Any other role | `supplier_id` NULL |
 | Purchase-linked sources (receipt, invoice recognition, return, landed recognition/posting/reversal/credit note) | `branch_id` = purchase `branch_id` on every line |
 | Openings | `branch_id` NULL (company-wide cutover) |
-| Payments | Advance line: supplier set, `branch_id` NULL. Bank line: `branch_id` = financial account `branch_id` (NULL if company-wide) |
-| Allocations / unallocations | Supplier set on AP and advance lines; `branch_id` NULL |
+| Payments | Advance line: supplier set, `branch_id` = payment `settlement_branch_id`. Bank line: `branch_id` = financial account `branch_id` (NULL if company-wide). Earlier NULL-branch advance wording is superseded |
+| Allocations / unallocations | Supplier set on AP and advance lines; `branch_id` = the allocation's stored settlement branch. Unallocation copies the original allocation branch |
 | Missing or mismatched dimension | Posting transaction fails; no journal and no GL-state flip |
 | Cross-table role checks | Application validation plus a constraint trigger. A plain CHECK cannot read `chart_of_accounts` or the source row |
 
 **Reconciliation aggregations (no double counting):**
 
 - Per supplier and balance type: sub-ledger `ap` / `grni` / `advance` for S = Σ lines whose `account_role` is the matching control role and `supplier_id = S`. Summing those supplier totals equals the company control account. Do not also add the company total on top of the supplier totals.
-- Per branch: same aggregation restricted to `branch_id = B`. NULL-branch lines are excluded from every branch total and included in the company total.
+- Per branch: same aggregation restricted to `branch_id = B`, including payment and allocation movements attributed to that branch. NULL-branch opening lines are excluded from every branch total and included in the company total exactly once. A null-branch payment or allocation is not a valid Phase 2 state and is not treated as branch-reconciled.
 - Unposted domain rows remain outside GL totals until posted (§5.6 rule 6).
 - A supplier balance is compared only with GL lines tagged to that supplier.
 
@@ -1926,9 +1958,9 @@ MASTER-SRS Accounting schema, extended only as required for Phase 2 posting and 
 | **Scope** | PHASE-2-PLAN + SRS/memory consistency; decision register; P0 remediation |
 | **Exclusions** | All application code, migrations, packages |
 | **Deps** | Discovery §Q approvals |
-| **Acceptance** | Docs reviewed; owner authorizes P1. Blueprint also requires: P1–P6 records can be specified with semantic roles and without CoA account rows (§5.6.1); blocked U14/U17 roles cannot be posted through a placeholder mapping; journal lines carry supplier and branch dimensions as specified in §9.4; MASTER-SRS Accounting schema matches §9.4 |
+| **Acceptance** | Docs reviewed; owner authorizes P1. Blueprint also requires: P1–P6 records can be specified with semantic roles and without CoA account rows (§5.6.1); blocked U14/U17 roles cannot be posted through a placeholder mapping; journal lines carry supplier and branch dimensions as specified in §9.4; supplier payments have one mandatory settlement branch and same-branch allocation only (§5.5); MASTER-SRS Accounting schema matches §9.4 |
 
-**Status:** P0.6 review round 2 remediated blueprint with U16 Option A, the final consistency review, and the ChatGPT QA Phase 0 account-role / dimension remediation incorporated — awaiting owner review; **not approved**. **Gate P1 is not started and not authorized** until explicit owner approval.
+**Status:** P0.6 review round 2 remediated blueprint with U16 Option A, the final consistency review, and the ChatGPT QA Phase 0 account-role, dimension, and settlement-branch remediation incorporated — awaiting owner review; **not approved**. **Gate P1 is not started and not authorized** until explicit owner approval.
 
 ---
 
@@ -2016,10 +2048,10 @@ MASTER-SRS Accounting schema, extended only as required for Phase 2 posting and 
 
 | | |
 |--|--|
-| **Scope** | Payments; §5.5 advances; `supplier_payment_allocations` (commercial purchase / landed expense payable recognition / opening); outstanding AP |
-| **Tests** | Unallocated advance remains; §12 allocation integrity matrix; GL path |
-| **Deps** | P7 |
-| **Acceptance** | End-to-end purchase + invoice recognize + pay |
+| **Scope** | Payments with mandatory `settlement_branch_id`; §5.5 advances owned by that branch; `supplier_payment_allocations` to same-branch commercial purchases and landed recognitions; opening-AP allocation only after U20; outstanding AP |
+| **Tests** | Unallocated advance remains on the settlement branch; §12 allocation integrity and settlement-branch matrices; GL path |
+| **Deps** | P7; **U20** for opening-AP allocation only (restricted scope §2.3.1) |
+| **Acceptance** | End-to-end purchase + invoice recognize + pay; cross-branch allocation rejected |
 
 ---
 
@@ -2080,13 +2112,31 @@ PostgreSQL `stockmanager_testing` only; no `migrate:fresh` on app DB. Concurrenc
 | AP, GRNI, and supplier-advance control lines | Each carries the correct `supplier_id` |
 | Receipt, return, landed posting, invoice recognition | Every line carries the purchase `branch_id` |
 | Credit / debit opening | `branch_id` NULL; supplier set on the AP or advance line |
-| Payment | Advance line: supplier set, branch NULL; bank line branch = financial account branch |
+| Payment | Advance line: supplier set, branch = `settlement_branch_id`; bank line branch = financial account branch (NULL if the account is company-wide) |
 | Missing or mismatched supplier/branch | Posting fails atomically; no journal; source remains unposted |
 | Per-supplier reconciliation | Sub-ledger `ap` / `grni` / `advance` equals GL lines with the same role and `supplier_id` |
 | Per-branch reconciliation | Branch totals use lines with that `branch_id`; NULL-branch lines excluded from branch totals |
 | Company control total | Equals the sum of supplier-dimensioned balances; each line counted once |
 | Live post vs back-post | Identical role and dimension semantics |
 | Retry or concurrent back-post | Dimensions preserved; no duplicate journal |
+
+**Settlement-branch payments and allocations (P8; GL from P7)**
+
+| Scenario | Expected |
+|----------|----------|
+| Payment missing `settlement_branch_id` | Rejected |
+| Branch-specific financial account whose branch equals `settlement_branch_id` | Accepted |
+| Company-wide financial account paying the selected settlement branch | Accepted |
+| Branch-specific financial account whose branch differs from `settlement_branch_id` | Rejected atomically; no payment, ledger row, or journal |
+| Unallocated payment | Advance sub-ledger and GL line use `settlement_branch_id`, not NULL |
+| Same-branch commercial or landed allocation | Succeeds; AP and advance lines carry that branch |
+| Allocation to a payable of another branch | Rejected atomically; no allocation row, ledger row, or journal |
+| Opening-AP allocation while U20 is pending | Rejected; opening remains null-branch |
+| Unallocation | Reverses the original allocation using the original stored branch |
+| Branch supplier reconciliation | Includes that branch's payment and allocation movements and matches GL for the same supplier, balance type, and branch |
+| Null-branch openings | Remain null-branch and are included exactly once in company totals |
+| Live post and back-post | Identical settlement-branch semantics |
+| Concurrent payment/allocation | Same payment → target lock order; branch check cannot be bypassed |
 
 **Commercial invoice recognition (P7)**
 
@@ -2234,7 +2284,8 @@ PostgreSQL `stockmanager_testing` only; no `migrate:fresh` on app DB. Concurrenc
 | Allocation to R after a return of its capitalized goods (no credit note) | Allowed up to `landed_ap_open(R)` (unchanged by the return) |
 | Concurrent allocation and credit note on the same R | Serialized by the R row lock; combined total never exceeds R amount (excess of a credit note goes to advance) |
 | Company reconciliation | Σ_S per-supplier balances = GL control per `balance_type` |
-| Allocation to each target type | Correct `payable_kind` debit; open amount decreases |
+| Allocation to commercial or landed target of the same settlement branch | Correct `payable_kind` debit; open amount decreases; lines carry that branch |
+| Allocation to opening AP while U20 is pending | Rejected |
 | Allocation with mismatched supplier (payment vs target) | Rejected by composite FK |
 | Allocation above target open amount or above payment unallocated | Rejected |
 | Two concurrent allocations exhausting the same payable | Second rejected after lock (payment → target order) |
@@ -2251,7 +2302,8 @@ PostgreSQL `stockmanager_testing` only; no `migrate:fresh` on app DB. Concurrenc
 | Suppliers | Unscoped tenant + policies |
 | Purchases, receipts, returns | Branch tenant + BranchContext + policies |
 | Accounting CoA | Company-wide |
-| Financial accounts | Branch-aware as designed |
+| Financial accounts | Branch-aware as designed; a branch-specific account may fund only a payment whose `settlement_branch_id` equals that account's branch |
+| Supplier payments | Settlement branch required; BranchContext operate on that branch |
 | Inventory / Catalog | Unchanged except cost authorization |
 
 ---
@@ -2283,7 +2335,7 @@ PostgreSQL `stockmanager_testing` only; no `migrate:fresh` on app DB. Concurrenc
 
 ## 15. Approval gate (P0 … P0.6)
 
-**Planning artifact:** this file (2026-12-22 ChatGPT QA Phase 0 remediation, on top of the 2026-12-20 consistency reviews, P0.6 round 2, and U16 Option A). Open owner decisions with gate impact: U10, U14, U17, U18 (§2.3.1), plus U5/U9/U11/U13 for P7 CoA and role mapping. U13 must also be chosen before a `paid_expense` posting can freeze its credit role (§5.6.1); that choice is not made here. U19 (optional change to return targeting) is open but blocks no gate while the documented waterfall stands.  
+**Planning artifact:** this file (2026-12-22 ChatGPT QA Phase 0 remediation, including the approved settlement-branch payment policy, on top of the 2026-12-20 consistency reviews, P0.6 round 2, and U16 Option A). Open owner decisions with gate impact: U10, U14, U17, U18, U20 (§2.3.1), plus U5/U9/U11/U13 for P7 CoA and role mapping. U13 must also be chosen before a `paid_expense` posting can freeze its credit role (§5.6.1); that choice is not made here. U19 (optional change to return targeting) is open but blocks no gate while the documented waterfall stands. U20 blocks only opening-AP allocation in P8.  
 **Gate P1 is not started and is not authorized** until the project owner provides explicit approval after independent review of this document. Completing documentation remediation does **not** constitute P0 approval or implementation authorization.
 
 Safeguards: no app DB reset; no weakening BranchContext; StockLedger remains sole stock writer; no Gate 1–5 Action behavior changes without separate defect-driven approval; ten §2.1 decisions unchanged.
