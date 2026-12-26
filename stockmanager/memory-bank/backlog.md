@@ -31,7 +31,8 @@ Agents: read this at session start (with `activeContext.md`). Update when we dis
 | `cursor-to-chatgpt` | Post ChatGPT review prompt at `stockmanager/cursor-to-chatgpt.md` after substantive design/docs work | `done` | 2026-12-27 standing addition; first prompt reviews D1–D5 costing design; shared commit `d2e4aba` |
 | `beta-scope-thin-accounting` | Clarify "no temporary accounting" vs PHASE-2 decision #1 / Gate P7 "thin Accounting" wording | `pending` | Wording conflict, not necessarily design conflict |
 | `beta-scope-cogs` | Inventory costing D1/D2 | `done` | 2026-12-26 owner-approved; design in BETA-COSTING-ACCOUNTING-DESIGN.md. Residual C-B* still pending |
-| `beta-costing-residual` | Confirm C-B0/C-B1/C-B3/C-B6 and related costing proposals | `pending` | Blocks P4 implementation |
+| `beta-costing-residual` | Confirm remaining costing owner items C-B1/C-B3/C-B6/C-B9/C-B10; accept or replace recommended technical C-B0/C-B2/C-B4/C-B5/C-B7 | `pending` | Blocks P4/P5/P6 implementation; 2026-12-27 design refinement |
+| `beta-design-review-remediation` | Address ChatGPT costing-design review findings | `done` | 2026-12-27 docs only; P0 not approved; P1 not authorized |
 | `beta-scope-inventory-gl` | Additive Inventory GL design D3 | `done` | 2026-12-26 design authorized; account roles C-A2/C-A3 + U5 still pending; implementation not authorized |
 | `beta-periods` | Periods + closed-period protection D4 | `done` | 2026-12-26 in beta; C-P* policies still pending |
 | `beta-landed` | Basic landed costs in beta D5 | `done` | 2026-12-26; funding/accounts/U13/U14/U17/U18 still pending |

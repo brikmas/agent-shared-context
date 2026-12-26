@@ -6,6 +6,8 @@
 
 **2026-12-26 addendum:** The owner approved five beta decisions (costing D1, mandatory bulk cost D2, additive Inventory GL design D3, periods in beta D4, basic landed costs in beta D5). Those approvals do **not** approve the rest of the beta scope, P0, or P1. Technical design: [`docs/BETA-COSTING-ACCOUNTING-DESIGN.md`](BETA-COSTING-ACCOUNTING-DESIGN.md). Sections below that describe B1/B2/B3/B11/B21 as fully undecided are historical to 2026-12-24; current status is in the design document §6.2. Unselected items (tax, CoA codes, Cash Flow, audit-trail scope, U10, U20, landed funding/accounts, etc.) remain unresolved.
 
+**2026-12-27 addendum:** Design refined after independent review. D1–D5 remain the only 2026-12-26 approvals. C-B0/C-B1/C-B2/C-B4/C-B5/C-B7 and serialized/bulk sale COGS were reclassified as recommended technical choices or D1 consequences; they are **not** newly owner-approved. New owner decisions C-B9 (consumed landed cents) and C-B10 (compensation valuation) remain unresolved. P0 is not approved. P1 is not authorized.
+
 **Labels used throughout**
 
 | Label | Meaning |
@@ -232,7 +234,7 @@ Numbered **B1–B21** for tracking only. None is decided here.
 
 | ID | Decision | Beta impact |
 |----|----------|-------------|
-| B1 | Inventory cost method: serialized (specific identification using `serial_units.cost`?) and bulk (FIFO layers vs weighted average) | **Resolved 2026-12-26 (D1):** serial specific identification; bulk MWAC per branch/variant. Residual design choices C-B1/C-B6 etc. remain |
+| B1 | Inventory cost method: serialized (specific identification using `serial_units.cost`?) and bulk (FIFO layers vs weighted average) | **Resolved 2026-12-26 (D1):** serial specific identification; bulk MWAC per branch/variant. Residual items: C-B1 rounding confirmation, C-B3 cost-less stock, C-B6 return variance, C-B8 sales-return cost. Sale COGS method follows D1 |
 | B2 | Make cost mandatory on all bulk inbound (openings/adjustments) going forward; treatment of existing cost-less rows | **Partially resolved 2026-12-26 (D2):** cost mandatory on openings, purchases, positive adjustments. Existing cost-less rows remain **C-B3**. Additive Inventory change still needs implementation approval |
 | B3 | GL treatment of openings (e.g. opening equity), adjustments (gain/loss), transfers (branch-attributed inventory, in-transit) | **Design authorized 2026-12-26 (D3).** Account roles/codes and in-transit tagging remain unresolved (C-A2, C-A3, U5). Still blocks Inventory↔GL go-live |
 | B4 | Sales tax/GST in beta (with U1) | **Blocks S3** |

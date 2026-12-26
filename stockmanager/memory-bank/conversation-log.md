@@ -13,6 +13,7 @@ Use with **`backlog.md`** (status) and **`activeContext.md`** (current focus).
 
 | Topic | Chat | Backlog / status |
 |-------|------|------------------|
+| ChatGPT costing-design review remediation | 2026-12-27 | docs only; P0 not approved; P1 NOT authorized |
 | ChatGPT handoff file in shared context | 2026-12-27 | `stockmanager/cursor-to-chatgpt.md`; shared commit `d2e4aba` |
 | Standing rule: mirror docs/memory-bank to agent-shared-context | 2026-12-27 | `.cursor/rules/shared-context.mdc` |
 | Shared-context upload of costing design | 2026-12-26 | shared commit `cd22fbe` |
@@ -48,6 +49,14 @@ Use with **`backlog.md`** (status) and **`activeContext.md`** (current focus).
 ---
 
 ## Session notes
+
+### 2026-12-27 — ChatGPT costing-design review remediation
+
+- Read `stockmanager/chatgpt-prompt-to-cursor-design-review-remediation.md`.
+- Refined `docs/BETA-COSTING-ACCOUNTING-DESIGN.md` only, plus minimum pointers in SRS, PHASE-1, PHASE-2, BETA-SCOPE, and memory bank.
+- Withdrew “add all landed cents to current receiving-branch on-hand”. Landed cents follow current disposition. `(occurred_at, id)` is not valuation order; recommended `valuation_seq`. Exact arithmetic uses NUMERIC/BCMath.
+- Reclassified C-B0/C-B2/C-B4/C-B7/C-S2 and bulk sale COGS. Left C-B1 confirmation, C-B3, C-B6, C-B8, C-B9, C-B10 and all unselected U/B items unresolved.
+- No app/migrations/tests/packages/config. Stock Manager repo not committed. P0 not approved. P1 not authorized.
 
 ### 2026-12-27 — ChatGPT review prompt in shared context
 
