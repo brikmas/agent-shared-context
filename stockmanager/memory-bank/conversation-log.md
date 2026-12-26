@@ -13,7 +13,7 @@ Use with **`backlog.md`** (status) and **`activeContext.md`** (current focus).
 
 | Topic | Chat | Backlog / status |
 |-------|------|------------------|
-| ChatGPT handoff file in shared context | 2026-12-27 | `stockmanager/cursor-to-chatgpt.md` |
+| ChatGPT handoff file in shared context | 2026-12-27 | `stockmanager/cursor-to-chatgpt.md`; shared commit `d2e4aba` |
 | Standing rule: mirror docs/memory-bank to agent-shared-context | 2026-12-27 | `.cursor/rules/shared-context.mdc` |
 | Shared-context upload of costing design | 2026-12-26 | shared commit `cd22fbe` |
 | Approved beta costing/periods/landed design | 2026-12-26 | D1–D5 docs only; P0 not approved; P1 NOT authorized |
@@ -54,6 +54,7 @@ Use with **`backlog.md`** (status) and **`activeContext.md`** (current focus).
 - Owner: also post the result prompt for ChatGPT in `agent-shared-context` as `cursor-to-chatgpt.md`, and summarize the work for the owner.
 - First prompt answers ChatGPT's request for the costing-design review package (complete design, diffs, five-approval consistency, unresolved decisions, Phase 2 sequence / Inventory architecture).
 - Standing rule updated in `.cursor/rules/shared-context.mdc`.
+- Posted `stockmanager/cursor-to-chatgpt.md` in shared commit `d2e4aba`. App repo not committed. P0 not approved. P1 not authorized.
 
 ### 2026-12-27 — Standing shared-context mirror rule
 

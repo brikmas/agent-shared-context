@@ -1170,3 +1170,50 @@ Please return:
 5. A short list of decisions the owner must make before P4 implementation.
 
 Do not approve P0 or authorize P1.
+
+---
+
+## Publish note
+
+Posted to `brikmas/agent-shared-context` as `stockmanager/cursor-to-chatgpt.md` in commit `d2e4aba`. After that commit, memory-bank `backlog.md` and `conversation-log.md` were updated only to record the shared SHA and mark the handoff posted. Those two later memory-bank diffs:
+
+### memory-bank/backlog.md after `d2e4aba`
+
+```diff
+--- /tmp/agent-shared-context-handoff/stockmanager/memory-bank/backlog.md	2026-12-27 00:24:56
++++ /Users/MasoodRehman/Code/lab.brikmas/stockmanager/.cursor/memory-bank/backlog.md	2026-12-27 00:25:08
+@@ -28,7 +28,7 @@
+ | `phase-3-blueprint` | Phase 3 blueprint: sales/POS, customers/AR, registers, sales returns, expenses, statements | `pending` | Recommended in report §4 (B3-BP), parallel to P1–P8; not authorized |
+ | `docs-commit` | Commit untracked `docs/PHASE-2-PLAN.md` + modified docs/memory bank | `pending` | Risk R9; needs owner commit authorization |
+ | `shared-context-mirror` | Mirror docs + memory-bank changes to `brikmas/agent-shared-context` | `done` | 2026-12-27 standing rule `.cursor/rules/shared-context.mdc` |
+-| `cursor-to-chatgpt` | Post ChatGPT review prompt at `stockmanager/cursor-to-chatgpt.md` after substantive design/docs work | `in_progress` | 2026-12-27 standing addition; first prompt reviews D1–D5 costing design |
++| `cursor-to-chatgpt` | Post ChatGPT review prompt at `stockmanager/cursor-to-chatgpt.md` after substantive design/docs work | `done` | 2026-12-27 standing addition; first prompt reviews D1–D5 costing design; shared commit `d2e4aba` |
+ | `beta-scope-thin-accounting` | Clarify "no temporary accounting" vs PHASE-2 decision #1 / Gate P7 "thin Accounting" wording | `pending` | Wording conflict, not necessarily design conflict |
+ | `beta-scope-cogs` | Inventory costing D1/D2 | `done` | 2026-12-26 owner-approved; design in BETA-COSTING-ACCOUNTING-DESIGN.md. Residual C-B* still pending |
+ | `beta-costing-residual` | Confirm C-B0/C-B1/C-B3/C-B6 and related costing proposals | `pending` | Blocks P4 implementation |
+```
+
+### memory-bank/conversation-log.md after `d2e4aba`
+
+```diff
+--- /tmp/agent-shared-context-handoff/stockmanager/memory-bank/conversation-log.md	2026-12-27 00:24:56
++++ /Users/MasoodRehman/Code/lab.brikmas/stockmanager/.cursor/memory-bank/conversation-log.md	2026-12-27 00:25:08
+@@ -13,7 +13,7 @@
+ 
+ | Topic | Chat | Backlog / status |
+ |-------|------|------------------|
+-| ChatGPT handoff file in shared context | 2026-12-27 | `stockmanager/cursor-to-chatgpt.md` |
++| ChatGPT handoff file in shared context | 2026-12-27 | `stockmanager/cursor-to-chatgpt.md`; shared commit `d2e4aba` |
+ | Standing rule: mirror docs/memory-bank to agent-shared-context | 2026-12-27 | `.cursor/rules/shared-context.mdc` |
+ | Shared-context upload of costing design | 2026-12-26 | shared commit `cd22fbe` |
+ | Approved beta costing/periods/landed design | 2026-12-26 | D1–D5 docs only; P0 not approved; P1 NOT authorized |
+@@ -54,6 +54,7 @@
+ - Owner: also post the result prompt for ChatGPT in `agent-shared-context` as `cursor-to-chatgpt.md`, and summarize the work for the owner.
+ - First prompt answers ChatGPT's request for the costing-design review package (complete design, diffs, five-approval consistency, unresolved decisions, Phase 2 sequence / Inventory architecture).
+ - Standing rule updated in `.cursor/rules/shared-context.mdc`.
++- Posted `stockmanager/cursor-to-chatgpt.md` in shared commit `d2e4aba`. App repo not committed. P0 not approved. P1 not authorized.
+ 
+ ### 2026-12-27 — Standing shared-context mirror rule
+ 
+```
+
