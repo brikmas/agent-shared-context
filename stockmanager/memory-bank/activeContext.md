@@ -2,7 +2,7 @@
 
 ## Current focus
 
-**2026-12-27**: Standing instruction — after any `docs/` or `.cursor/memory-bank/` change, mirror exact copies to `brikmas/agent-shared-context` under `stockmanager/` (docs at `stockmanager/<file>`, memory bank at `stockmanager/memory-bank/<file>`). Commit/push only in the shared-context repo unless the owner separately asks to commit Stock Manager. Rule: `.cursor/rules/shared-context.mdc`.
+**2026-12-27**: Standing instruction — after any `docs/` or `.cursor/memory-bank/` change, mirror exact copies to `brikmas/agent-shared-context` under `stockmanager/` (docs at `stockmanager/<file>`, memory bank at `stockmanager/memory-bank/<file>`). Also post the ChatGPT review prompt at `stockmanager/cursor-to-chatgpt.md`. Commit/push only in the shared-context repo unless the owner separately asks to commit Stock Manager. Rule: `.cursor/rules/shared-context.mdc`.
 
 **2026-12-26**: Owner approved five **beta design** decisions only: (D1) serial specific identification + bulk MWAC per branch/variant; (D2) mandatory bulk cost on openings/purchases/positive adjustments, negative adjustments at current average; (D3) additive GL design for openings/adjustments/transfers, StockLedger unchanged as sole writer; (D4) accounting periods + closed-period protection in beta; (D5) basic landed costs in beta, funding/accounts/restricted workflows still need approval. Design: [`docs/BETA-COSTING-ACCOUNTING-DESIGN.md`](../../docs/BETA-COSTING-ACCOUNTING-DESIGN.md). **P0 not approved. P1 not started / not authorized.** Unselected decisions (tax, CoA, Cash Flow, audit trail, U10/U20, landed funding, period policies, C-* design choices) remain open.
 
