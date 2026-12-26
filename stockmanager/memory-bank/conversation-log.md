@@ -13,6 +13,8 @@ Use with **`backlog.md`** (status) and **`activeContext.md`** (current focus).
 
 | Topic | Chat | Backlog / status |
 |-------|------|------------------|
+| Standing rule: mirror docs/memory-bank to agent-shared-context | 2026-12-27 | `.cursor/rules/shared-context.mdc` |
+| Shared-context upload of costing design | 2026-12-26 | shared commit `cd22fbe` |
 | Approved beta costing/periods/landed design | 2026-12-26 | D1–D5 docs only; P0 not approved; P1 NOT authorized |
 | Upload review docs to agent-shared-context | 2026-12-26 | shared commit `ee27b4a`; app repo not committed |
 | Beta Release Scope proposed + reconciliation | 2026-12-24 | `beta-scope*`; proposed only; P1 NOT authorized |
@@ -45,6 +47,12 @@ Use with **`backlog.md`** (status) and **`activeContext.md`** (current focus).
 ---
 
 ## Session notes
+
+### 2026-12-27 — Standing shared-context mirror rule
+
+- Owner: from now on, after docs or memory-bank updates, copy those files into `brikmas/agent-shared-context` under `stockmanager/`.
+- Recorded in `.cursor/rules/shared-context.mdc` and `project.mdc`. Does not authorize Stock Manager commits.
+- 2026-12-26 later upload of the costing design was shared commit `cd22fbe`.
 
 ### 2026-12-26 — Approved beta decisions + technical design (docs only)
 

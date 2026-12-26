@@ -27,6 +27,7 @@ Agents: read this at session start (with `activeContext.md`). Update when we dis
 | `beta-scope` | Baseline Beta Release Scope (multi-branch beta) and reconcile Phase plans | `pending` | 2026-12-24 — reconciliation report [`docs/BETA-SCOPE-RECONCILIATION.md`](../../docs/BETA-SCOPE-RECONCILIATION.md); scope still pending owner approval; new decisions B1–B21 |
 | `phase-3-blueprint` | Phase 3 blueprint: sales/POS, customers/AR, registers, sales returns, expenses, statements | `pending` | Recommended in report §4 (B3-BP), parallel to P1–P8; not authorized |
 | `docs-commit` | Commit untracked `docs/PHASE-2-PLAN.md` + modified docs/memory bank | `pending` | Risk R9; needs owner commit authorization |
+| `shared-context-mirror` | Mirror docs + memory-bank changes to `brikmas/agent-shared-context` | `done` | 2026-12-27 standing rule `.cursor/rules/shared-context.mdc`; last share `cd22fbe` before this instruction |
 | `beta-scope-thin-accounting` | Clarify "no temporary accounting" vs PHASE-2 decision #1 / Gate P7 "thin Accounting" wording | `pending` | Wording conflict, not necessarily design conflict |
 | `beta-scope-cogs` | Inventory costing D1/D2 | `done` | 2026-12-26 owner-approved; design in BETA-COSTING-ACCOUNTING-DESIGN.md. Residual C-B* still pending |
 | `beta-costing-residual` | Confirm C-B0/C-B1/C-B3/C-B6 and related costing proposals | `pending` | Blocks P4 implementation |

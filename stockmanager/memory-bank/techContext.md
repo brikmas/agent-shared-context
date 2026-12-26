@@ -22,6 +22,7 @@
 - Phase 1: `docs/PHASE-1-PLAN.md` (closed)
 - Phase 2: `docs/PHASE-2-PLAN.md` (P0 blueprint; P1+ not authorized)
 - Beta costing / periods / Inventory GL design: `docs/BETA-COSTING-ACCOUNTING-DESIGN.md` (docs only)
+- Review mirror: GitHub `brikmas/agent-shared-context` → `stockmanager/` (docs) and `stockmanager/memory-bank/`
 - SRS: `docs/MASTER-SRS.md`
 - Modules: `app-modules/core`, `branches`, `catalog`, `inventory`
 - Branch context: `app/Support/BranchContext`
