@@ -57,6 +57,7 @@ Use with **`backlog.md`** (status) and **`activeContext.md`** (current focus).
 - Withdrew “add all landed cents to current receiving-branch on-hand”. Landed cents follow current disposition. `(occurred_at, id)` is not valuation order; recommended `valuation_seq`. Exact arithmetic uses NUMERIC/BCMath.
 - Reclassified C-B0/C-B2/C-B4/C-B7/C-S2 and bulk sale COGS. Left C-B1 confirmation, C-B3, C-B6, C-B8, C-B9, C-B10 and all unselected U/B items unresolved.
 - No app/migrations/tests/packages/config. Stock Manager repo not committed. P0 not approved. P1 not authorized.
+- Mirrored to shared-context commit `8ce0997`, including `stockmanager/cursor-to-chatgpt.md`.
 
 ### 2026-12-27 — ChatGPT review prompt in shared context
 

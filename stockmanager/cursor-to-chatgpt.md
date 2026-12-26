@@ -1804,3 +1804,9 @@ Please return:
 5. The owner decisions still required before P4, P5, P6, P7, and B2-INVGL.
 
 Do not approve P0 or authorize P1.
+
+---
+
+## Publish note
+
+Posted to `brikmas/agent-shared-context` in commit `8ce09978d21b1d006ec81d98e578b35278ec8881`. Review the files listed above. Do not approve P0 or authorize P1.
