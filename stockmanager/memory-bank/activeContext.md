@@ -2,6 +2,8 @@
 
 ## Current focus
 
+**2026-12-27**: ChatGPT concurrency/landed edge-case clarification (docs only). Specified global lock order, provenance-lot conservation, `valuation_seq` integrity, whole-transaction P5 rejection while U4/C-B9 remain open, C-B10 feasibility, and C-B1 residual bounds. D1–D5 unchanged. **P0 not approved. P1 not started / not authorized.**
+
 **2026-12-27**: ChatGPT design-review remediation (docs only). Refined [`docs/BETA-COSTING-ACCOUNTING-DESIGN.md`](../../docs/BETA-COSTING-ACCOUNTING-DESIGN.md): landed cents follow current disposition; `valuation_seq` replay; NUMERIC/BCMath arithmetic; C-item reclassification; supplier-return variance reconciliation; compensation vs physical adjustment. D1–D5 unchanged. New unresolved owner decisions C-B9 and C-B10. **P0 not approved. P1 not started / not authorized.**
 
 **2026-12-27**: Standing instruction — after any `docs/` or `.cursor/memory-bank/` change, mirror exact copies to `brikmas/agent-shared-context` under `stockmanager/` (docs at `stockmanager/<file>`, memory bank at `stockmanager/memory-bank/<file>`). Also post the ChatGPT review prompt at `stockmanager/cursor-to-chatgpt.md`. Commit/push only in the shared-context repo unless the owner separately asks to commit Stock Manager. Rule: `.cursor/rules/shared-context.mdc`.
@@ -39,7 +41,7 @@
 
 ## Next steps
 
-1. Independent review of the 2026-12-27 design refinement and remaining P0 blueprint  
+1. Independent review of the 2026-12-27 concurrency/landed edge-case clarification and remaining P0 blueprint  
 2. Owner resolves remaining costing/period/account-role choices (C-B1 confirmation, C-B3, C-B6, C-B9, C-B10, C-A2, C-A3, C-P*) and open U-decisions, or explicitly authorizes restricted scopes  
 3. Owner approves/amends remaining Beta Release Scope items  
 4. Only then: P0 approval and explicit authorize Gate P1  

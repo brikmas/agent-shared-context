@@ -23,6 +23,7 @@
 - Master SRS clarifications kept in sync
 - 2026-12-26: beta costing / Inventory GL / periods / landed-in-beta design written; P0 still not approved
 - 2026-12-27: design refined for ChatGPT review findings (disposition, valuation order, arithmetic, corrections); P0 still not approved
+- 2026-12-27: concurrency, provenance-lot, P5 rejection, compensation, and rounding clarifications written; P0 still not approved
 - **Gate P1 not started / not authorized**
 
 ## What's left to build
@@ -34,7 +35,7 @@
 
 ## Current status
 
-**Stage 1B frozen.** Phase 2 at **P0 review**. Beta costing design documented 2026-12-26 and refined 2026-12-27. No Purchasing/Suppliers/Accounting code yet.
+**Stage 1B frozen.** Phase 2 at **P0 review**. Beta costing design documented 2026-12-26, refined 2026-12-27, and concurrency-clarified the same day. No Purchasing/Suppliers/Accounting code yet.
 
 ## Known issues / deferred (non-blocking)
 

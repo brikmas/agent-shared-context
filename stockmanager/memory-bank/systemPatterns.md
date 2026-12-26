@@ -44,4 +44,4 @@ Phase 2 modules (planned, not implemented): `Suppliers`, `Purchasing`, then thin
 - Business logic in Actions; Filament is presentation
 - Sync entities: bigint PK + non-null unique UUID via `HasUuid`
 - Stock mutations: StockLedger only; purchase **confirm ≠ receive**
-- Costing (approved 2026-12-26, not yet implemented): serialized specific identification; bulk MWAC per branch+variant; Inventory valuation owned by Inventory; Accounting posts via contracts only. Replay uses per-balance `valuation_seq`. Landed cents follow current receipt disposition. Design: `docs/BETA-COSTING-ACCOUNTING-DESIGN.md`
+- Costing (approved 2026-12-26, not yet implemented): serialized specific identification; bulk MWAC per branch+variant; Inventory valuation owned by Inventory; Accounting posts via contracts only. Replay uses per-balance `valuation_seq`. Landed cents follow current receipt disposition. Costing-era locks follow one global order. Provenance lots trace quantity without making MWAC FIFO. Design: `docs/BETA-COSTING-ACCOUNTING-DESIGN.md`

@@ -8,6 +8,8 @@
 
 **2026-12-27 addendum:** Design refined after independent review. D1–D5 remain the only 2026-12-26 approvals. C-B0/C-B1/C-B2/C-B4/C-B5/C-B7 and serialized/bulk sale COGS were reclassified as recommended technical choices or D1 consequences; they are **not** newly owner-approved. New owner decisions C-B9 (consumed landed cents) and C-B10 (compensation valuation) remain unresolved. P0 is not approved. P1 is not authorized.
 
+**2026-12-27 concurrency clarification:** Lock order, provenance-lot conservation, `valuation_seq` integrity, P5 whole-transaction rejection while U4/C-B9 remain open, C-B10 feasibility, and C-B1 residual bounds were specified. No open decision was approved. P0 is not approved. P1 is not authorized.
+
 **Labels used throughout**
 
 | Label | Meaning |

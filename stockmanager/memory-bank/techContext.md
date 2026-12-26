@@ -21,7 +21,7 @@
 - Plan: `docs/IMPLEMENTATION-PLAN.md`
 - Phase 1: `docs/PHASE-1-PLAN.md` (closed)
 - Phase 2: `docs/PHASE-2-PLAN.md` (P0 blueprint; P1+ not authorized)
-- Beta costing / periods / Inventory GL design: `docs/BETA-COSTING-ACCOUNTING-DESIGN.md` (docs only; refined 2026-12-27)
+- Beta costing / periods / Inventory GL design: `docs/BETA-COSTING-ACCOUNTING-DESIGN.md` (docs only; refined and concurrency-clarified 2026-12-27)
 - Review mirror: GitHub `brikmas/agent-shared-context` → `stockmanager/` (docs), `stockmanager/memory-bank/`, and `stockmanager/cursor-to-chatgpt.md`
 - SRS: `docs/MASTER-SRS.md`
 - Modules: `app-modules/core`, `branches`, `catalog`, `inventory`

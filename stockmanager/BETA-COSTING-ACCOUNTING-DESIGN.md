@@ -2,6 +2,7 @@
 
 **Date:** 2026-12-26  
 **Refined:** 2026-12-27 (ChatGPT design-review findings; documentation only)  
+**Clarified:** 2026-12-27 (concurrency, receipt-lot, landed disposition, compensation, and rounding; documentation only)  
 **Status:** Documentation and technical-design only. Incorporates the five owner decisions approved on 2026-12-26. Does **not** approve Gate P0, does **not** authorize Gate P1, and does **not** settle any decision that was not in those five approvals.  
 **Depends on:** [`docs/BETA-SCOPE-RECONCILIATION.md`](BETA-SCOPE-RECONCILIATION.md), [`docs/PHASE-2-PLAN.md`](PHASE-2-PLAN.md), [`docs/MASTER-SRS.md`](MASTER-SRS.md), Stage 1B Inventory (frozen).  
 **Does not replace:** PHASE-2-PLAN as the purchasing/supplier blueprint; this document is the authoritative costing and period-control design, and the additive Inventory–Accounting integration design.
@@ -74,7 +75,7 @@ U16 Option A (approved 2026-12-19) remains in force for `supplier_ap` landed exp
 | Sale | COGS = that unit's `serial_units.cost` at issue. Cost stays on the unit after `sold` for audit and possible return. | **[D1 consequence]** Specific identification means the identified unit's carrying cost is the sale COGS. POS/sales workflow remains unauthorized until its own gate (SRS §15). C-S2 is reclassified accordingly (§6.3). |
 | Sales return | Restock the **same** serial at its original `serial_units.cost`. Never revalue to current average. | **[Proposal C-S3]** — restock vs quarantine is still B9. |
 
-**Landed-cost update of serial cost.** PHASE-2 already updates eligible `in_stock` serial costs when landed amounts capitalize, and **does not** rewrite sold units (U4). A serial that was transferred after receipt and is `in_stock` at another branch remains eligible: the unit identity, not the original receipt branch, carries the cost. An `in_transit` serial is the same unit; §4.5 requires the landed increment to follow that unit. Sold / `adjusted_out` units stay under **U4** / write-off policy and are **not** silently rewritten.
+**Landed-cost update of serial cost.** PHASE-2 already updates eligible `in_stock` serial costs when landed amounts capitalize, and **does not** rewrite sold units (U4). A serial that was transferred after receipt and is `in_stock` at another branch remains eligible: the unit identity, not the original receipt branch, carries the cost. An `in_transit` serial is the same unit; §4.5 requires the landed increment to follow that unit. Sold / `adjusted_out` units stay under **U4** / C-B9 and are **not** silently rewritten. While those treatments are unapproved, §4.6 rejects the whole finalize.
 
 **Forbidden:** averaging serial costs into a branch/variant average; using catalog reference cost as acquisition cost; back-filling missing historical cost from later purchases.
 
@@ -136,7 +137,11 @@ value_after = value_before - value_out_cents
 - `value_out_cents ≤ value_before` and `value_after ≥ 0` without an extra clamp.
 - Residual cents stay in remaining stock and are fully cleared when quantity reaches zero (§1.3.3).
 - Alternative considered: `roundHalfUp((value_before × q_milli) / qty_before)` with guards that `value_out` never exceeds `value_before` and never drives `value_after` negative. Half-up can assign the leftover cent earlier; over a full pool both conserve cents if the zero-quantity rule is kept.
-- **Quantified consequence of floor:** each partial issue may leave up to 1 cent more in remaining stock than half-up would. Across successive issues the under-allocated amount is at most `qty_before − 1` micro-remainders in aggregate only in the sense of repeated flooring; the entire residual is recognized on the issue that brings quantity to zero.
+- **Exact floor residual bound.** For a non-emptying issue, integer arithmetic gives  
+  `0 ≤ (value_before × q_milli) − (value_out_cents × qty_before) < qty_before`.  
+  Therefore the unissued amount versus the exact rational `value_before × q_milli / qty_before` is **strictly less than 1 cent**. That fraction is not posted to a remainder account. It remains inside the integer `inventory_value_cents` of the leftover quantity.
+- **Repeated partial issues.** After any sequence of issues that leave quantity > 0, recognized outbound cents equal the sum of the per-issue floors, and remaining value equals inbound value minus that sum. Each non-emptying issue can retain strictly less than 1 additional cent versus its own exact rational; those retained fractions stay in remaining stock and combine only as integer cents already held in `inventory_value_cents`.
+- **Zero-quantity clearance.** The issue that sets `qty_after = 0` assigns `value_out_cents = value_before`. Every cent still held in remaining stock is recognized on that issue. Remaining value becomes 0. No residual cent survives a zero-quantity balance.
 - **Owner confirmation:** choosing floor vs half-up changes the timing of COGS / transfer / write-off cents. That timing is a financial rounding policy. This document **recommends floor** and does **not** mark C-B1 owner-approved. Implementation of money-bearing outbound must not start until the owner confirms floor or replaces it.
 
 **Negative adjustment [Approved D2]:** consume at the **current** moving-average cost, i.e. the outbound formula above. The operator does **not** supply a cost on a bulk negative adjustment. Current Stage 1B still allows a nullable `unit_cost` on negative bulk adjustments; that input is ignored for valuation once D2 is implemented (**[Recommended technical]**; changing the form is an additive Inventory change requiring separate implementation approval).
@@ -197,27 +202,45 @@ Cutover options (none selected): (a) owner-authorized valuation document with ev
 
 #### 1.3.5 Concurrency and lock order **[Recommended technical C-B4]**
 
-Every bulk valuation change runs in the **same database transaction** as the quantity change:
+Every valuation change runs in the **same database transaction** as the quantity change. Stage 1B today is not uniform: bulk and serialized **create** lock the balance first; serialized **out** locks the serial then the balance. That split is acceptable only while documents do not also lock provenance lots, transfer lines, and landed-cost rows. The costing-era implementation must use **one** total order. This is an additive lock-order change and remains unauthorized until a later implementation approval. Stage 1B quantity behaviour stays frozen until then.
 
-1. `BranchContext` operate check (unchanged).
-2. Ensure balance row: `INSERT … ON CONFLICT (branch_id, product_variant_id) DO NOTHING`.
-3. `SELECT … FOR UPDATE` that balance row. This lock covers **quantity, value, and `valuation_seq`**.
-4. Re-read those fields after the lock.
-5. Compute inbound/outbound cents with the recommended exact arithmetic.
-6. Increment `valuation_seq` and persist it on the valuation event / movement snapshot.
-7. `StockLedger` writes the append-only movement (including valuation snapshot) and updates quantity **and** value.
-8. Commit, or roll back everything.
+**Global lock order.** A transaction locks only the classes it needs, and always in this class order. Inside a class, rows are locked by the stated stable key ascending. A transaction never locks a lower class and then a higher class.
 
-Serialized operations continue to lock the `serial_units` row then the balance row ([Existing] order: serial lock inside `moveSerializedUnit*`; balance lock after).
+| Order | Resource | Stable key | Common serialization point |
+|------:|----------|------------|----------------------------|
+| 1 | `purchases` | `purchase_id` | Same-purchase receive, return, invoice recognition, landed finalize |
+| 2 | `purchase_expenses` | `expense_id` | Same-expense finalize |
+| 3 | `purchase_returns` | `return_id` | Same return document |
+| 4 | `purchase_receipts` | `purchase_receipt_id` | Existing receipt header; a new receive creates the receipt under the already-held purchase lock |
+| 5 | `stock_transfers` | `transfer_id` | Same transfer; **also locked by landed finalize** when any affected lot or serial is in transit |
+| 6 | `stock_adjustments`, then `stock_openings` | document id | Same Inventory document |
+| 7 | `purchase_receipt_items` | `purchase_receipt_item_id` | Same receipt layer / return layer |
+| 8 | `serial_units` | `serial_unit_id` | Same serial |
+| 9 | `stock_balances` | `(branch_id, product_variant_id)` | Same branch/variant quantity, value, and `valuation_seq` |
+| 10 | Inventory provenance lots (`inventory_cost_lots`) | `lot_id` | Same lot disposition buckets |
+| 11 | Transfer-line / in-transit value rows | `(transfer_id, transfer_item_id)` | Same in-transit carrying amount |
+| 12 | Landed posting-layer links | link id | Same capitalize/reversal link |
 
-**Recommended deadlock-safe total order for any Action that locks more than one balance** (bulk transfer dispatch, receive, reverse; multi-line documents):
+Ensure-balance `INSERT … ON CONFLICT DO NOTHING` happens **before** the balance `FOR UPDATE`, and only after higher classes are already locked. Re-read quantity, value, lot remaining, and in-transit value after the corresponding lock.
 
-1. Lock the document header first (`stock_transfers` / adjustment / receipt), matching current receive/dispatch header locking.
-2. Collect every `(branch_id, product_variant_id)` balance that the transaction will update.
-3. Lock those balance rows in ascending `(branch_id, product_variant_id)` order.
-4. Lock serialized units, if any, in ascending `serial_unit_id` **before** their branch balances only when the existing serialized path requires the serial lock first; never lock a higher `(branch_id, variant)` and then a lower one.
+**Why headers come first.** Landed finalize must update in-transit value when goods are still on a transfer. If finalize locked balances first and transfer lines later, a concurrent receive could lock the transfer header, then wait for the balance, while finalize held the balance and waited for the transfer line. Locking every involved transfer header in step 5, before serials/balances/lots/lines, removes that cycle.
 
-Receive currently locks the transfer header then destination balances; dispatch locks source. After the additive costing change, both paths must use the same sorted balance order so a concurrent A→B dispatch and B→A dispatch cannot deadlock. A transfer never updates two branches' bulk value without both locks.
+Receipt headers are in the same hierarchy because PHASE-2 receive/return/finalize already serialize on the purchase, and later return or landed work must not lock a receipt item and then wait for a receipt header held by another transaction.
+
+**Serialized create.** Creating a new serial does not lock an existing serial row. The transaction still locks the destination balance in step 9 before inserting the serial. Serialized **out** locks existing serials in step 8, then balances in step 9. Costing-era code must not lock a balance and then an existing serial.
+
+**Retry.** If PostgreSQL reports a deadlock or lock timeout, the whole transaction rolls back. The caller retries with the same idempotency key. No partial stock, lot, valuation, sub-ledger, or journal write survives.
+
+##### Concurrency scenario matrix
+
+| Scenario | Rows locked, in order | Serialization point | Lost-update / deadlock result |
+|----------|----------------------|---------------------|-------------------------------|
+| A→B and B→A bulk transfers | Each locks its own transfer header; then balances `(A,variant)` then `(B,variant)`; then lots; then its own transfer lines | Sorted balance locks, not header order | Both always lock A then B. No cycle. Second transfer sees committed quantity/value/lots. |
+| Mixed serialized + bulk transfer | Transfer header; serials by id; balances by `(branch, variant)`; lots; transfer lines | Transfer header + sorted serial/balance locks | Same order on dispatch, receive, and reverse. Serials are never locked after their balances. |
+| Landed finalize while transfer dispatch/receive/reverse | Finalize: purchase → expense → receipt headers → receipt items → **involved transfer headers** → serials → balances → lots → transfer lines → posting links. Transfer: transfer header → serials → balances → lots → transfer lines | Purchase lock for the expense; transfer header for in-transit value; balance/lot locks for on-hand | Finalize cannot increment in-transit value without the transfer header. Transfer cannot move lots without the same header/lot locks. One commits first; the other re-reads disposition. |
+| Two outbound transactions consuming the same provenance lots | Each locks its own document header; then balances; then lots by `lot_id` | Balance lock and lot `FOR UPDATE` plus on-hand bucket ≥ consume | Second waiter re-reads remaining lot qty. Over-consumption is rejected. |
+| Supplier return racing landed finalize | Both lock the purchase first, then return/receipt headers as needed, receipt items, serials, balances, lots | Purchase row lock | Return first: finalize sees post-return disposition / lower remaining. Finalize first: return sees capitalized lots and applies PHASE-2 landed release. The return consumes the identified purchase lot, not FIFO. No partial finalize. |
+| Two finalizations of different expenses on the same purchase | Purchase lock, then expense ids ascending, then the same receipt/transfer/serial/balance/lot order | Purchase row lock | Second finalize sees the first expense already capitalized and recomputes disposition from committed lots. |
 
 Idempotency of openings remains the existing `(branch_id, idempotency_key)` rule. Purchase receive/return keep PHASE-2 §4.5 keys. Valuation writes participate in those same transactions so a retry cannot apply value twice.
 
@@ -230,6 +253,14 @@ Idempotency of openings remains the existing `(branch_id, idempotency_key)` rule
 
 **Recommended mechanism:** while holding the balance lock, increment `stock_balances.valuation_seq` and write that number onto the valuation record. Replay and reconciliation for one `(branch_id, product_variant_id)` use `valuation_seq` ascending. Two different balances have independent sequences.
 
+**Integrity rules**
+
+- `valuation_seq` is unique per `(branch_id, product_variant_id, valuation_seq)` across **all** valuation-affecting records: quantity-movement snapshots and zero-quantity `stock_valuation_events`.
+- Exactly one committed sequence number is assigned per committed balance mutation, including landed capitalization events that change value and not quantity.
+- Sequence increment, event/movement write, lot updates, and balance update occur in the **same** transaction, under the balance lock.
+- The counter lives on the balance row, not in a PostgreSQL sequence. A rolled-back transaction restores the previous `valuation_seq`. A failed transaction therefore consumes **no** committed sequence number.
+- Replay starts from the last approved cutover, or from zero. Sequences must be the contiguous integers `1..N` for that balance. Reconciliation **rejects** gaps, duplicates, missing events, a `value_after_cents` that does not match the replayed running value, or a final replayed value that does not equal current `inventory_value_cents`.
+
 Quantity history remains existing immutable `stock_movements`. Valuation history is:
 
 - immutable `value_delta_cents` / `value_after_cents` / `valuation_seq` on quantity movements, **and**
@@ -237,20 +268,20 @@ Quantity history remains existing immutable `stock_movements`. Valuation history
 
 Never UPDATE a posted movement (trigger already forbids UPDATE/DELETE). Current average is reconstructable by replaying valuation records in `valuation_seq` order per branch/variant and comparing to the locked balance value.
 
-Transfers touch two branch balances, each with its own `valuation_seq`. Deadlock safety is the sorted lock order in §1.3.5, not the sequence numbers. Reconciliation compares each branch independently, then adds in-transit frozen values once.
+**Transfers and in-transit.** A transfer writes a **source** sequence on the source balance and, on receive, a **destination** sequence on the destination balance. Those two numbers are not globally comparable and must not be sorted together. In-transit value is reconciled from the transfer-line frozen amount, including any later in-transit landed increment, and is counted **once**. Company value = Σ branch replayed on-hand values + Σ open in-transit line values. Deadlock safety is the lock order in §1.3.5, not the sequence numbers.
 
 ### 1.4 Operation-by-operation analysis
 
 | Operation | Serialized | Bulk | Approval state |
 |-----------|------------|------|----------------|
-| **Opening stock** | Create unit; cost required; reject missing cost; do not invent. | Qty + supplied cost required; value_in from supplied extended cost; first inbound sets the average. | Cost mandatory **[Approved D2]**. Inbound rounding **[Recommended technical]**. Existing NULL-cost rows **[C-B3]**. |
-| **Purchase receipt** | New units at commercial cost; later landed may increase eligible unit cost (§4.5). | Qty in; value_in = PHASE-2 receipt commercial cents; average recalculated. Also create Inventory receipt-lot remaining for later landed attribution. | Receive path is PHASE-2 P4 (not built). Cost on purchase lines is **[Existing]** PHASE-2. MWAC inbound **[Approved D1]**. |
-| **Positive adjustment** | New unit; acquisition cost required. | Qty in; supplied cost required; blend into average. | **[Approved D2]** |
-| **Negative adjustment** | Out at `serial_units.cost`. | Out at current MWAC; no operator cost. Consume receipt lots FIFO for later landed attribution. | Bulk **[Approved D2]**. Serial follows D1. |
-| **Transfer dispatch** | Unit out; cost unchanged; in transit. | Qty out at source MWAC; freeze dispatch value; consume receipt lots FIFO and carry lot identity in transit. | Value freeze **[D1 consequence / C-B7]**. Serial cost preserve **[Approved D1]**. |
+| **Opening stock** | Create unit; cost required; reject missing cost; do not invent. | Qty + supplied cost required; value_in from supplied extended cost; first inbound sets the average. Create a non-landed provenance lot (§1.8). | Cost mandatory **[Approved D2]**. Inbound rounding **[Recommended technical]**. Existing NULL-cost rows **[C-B3]**. |
+| **Purchase receipt** | New units at commercial cost; later landed may increase eligible unit cost (§4.5). | Qty in; value_in = PHASE-2 receipt commercial cents; average recalculated. Create a purchase provenance lot (§1.8). | Receive path is PHASE-2 P4 (not built). Cost on purchase lines is **[Existing]** PHASE-2. MWAC inbound **[Approved D1]**. |
+| **Positive adjustment** | New unit; acquisition cost required. | Qty in; supplied cost required; blend into average. Create a non-landed provenance lot (§1.8). | **[Approved D2]** |
+| **Negative adjustment** | Out at `serial_units.cost`. | Out at current MWAC; no operator cost. Consume provenance lots FIFO in the same StockLedger transaction. | Bulk **[Approved D2]**. Serial follows D1. |
+| **Transfer dispatch** | Unit out; cost unchanged; in transit. Serial identity, not a bulk lot, carries disposition. | Qty out at source MWAC; freeze dispatch value; consume provenance lots FIFO and carry lot identity in transit. | Value freeze **[D1 consequence / C-B7]**. Serial cost preserve **[Approved D1]**. |
 | **Transfer receipt** | Unit in at same `serial_units.cost`. | Qty in at destination; value_in = frozen dispatch value; destination average recalculated; destination receives the carried lots. | **[D1 consequence / C-B7]** |
 | **Transfer reverse (in transit → source)** | Unit back; same cost. | Source qty and value restored by the **frozen** dispatch value (not a new average issue). Restore carried lots to source. | **[D1 consequence / C-B7]** so reverse cannot create or destroy value. |
-| **Supplier return** | Unit out at current serial cost; PHASE-2 commercial/landed legs unchanged. | Qty out at current MWAC. Commercial supplier amount remains PHASE-2 layer cents. Difference reconciles through a variance role (§1.7). | Inventory qty path **[Existing]** P6 design. Variance **role/account** **[Owner decision C-B6 / U5]**. Do not alter the supplier-ledger waterfall. |
+| **Supplier return** | Unit out at current serial cost; PHASE-2 commercial/landed legs unchanged. | Qty out at current MWAC. Consume the identified purchase lot for that `purchase_receipt_item_id`, not FIFO. Commercial supplier amount remains PHASE-2 layer cents. Difference reconciles through a variance role (§1.7). | Inventory qty path **[Existing]** P6 design. Variance **role/account** **[Owner decision C-B6 / U5]**. Do not alter the supplier-ledger waterfall. |
 | **Sales issue** | COGS = serial cost **[D1 consequence]**. | Qty out at current MWAC; COGS = value_out **[D1 consequence]**. | Method follows D1; sales not built; POS after accounting. |
 | **Sales return** | Restock same serial at original cost **[Proposal C-S3]**. | Qty in. Restock cost: original issue value vs current average vs sale-line frozen COGS. | **[Owner decision C-B8]**. B9 still open. Until decided, design does not pick. |
 
@@ -276,8 +307,8 @@ P4 may still be **designed** now. PHASE-2 order stays **P1 → P2 → P3 → P4 
 - Deterministic inbound/outbound arithmetic, including C-B1 confirmation and C-B2 zero-quantity invariant
 - Exact arithmetic / overflow rules (§1.3.2a)
 - Existing cost-less stock cutover or explicit reject-until-valued restriction (C-B3)
-- Concurrency, lock order (C-B4), and `valuation_seq` history guarantees
-- Inventory receipt-lot remaining created on purchase receive, and FIFO lot consumption on later outbound, so P5 can attribute landed cents (§4.5)
+- Concurrency, global lock order (C-B4), and `valuation_seq` integrity rules
+- Provenance lots created on purchase receive, opening, and positive adjustment, with FIFO consumption on later outbound except identified supplier returns (§1.8)
 
 **Before P5 basic landed-cost implementation**
 
@@ -285,7 +316,7 @@ P4 may still be **designed** now. PHASE-2 order stays **P1 → P2 → P3 → P4 
 - Supported funding-source scope: U16 `supplier_ap` path versus restricted U13 / U17 / U14 paths
 - Eligible cost categories if the owner requires a closed list (C-L1); until then do not invent a category enum as policy
 - Interaction of capitalized cents with MWAC and serial identity
-- Consumed-portion P&L treatment (C-B9) or an explicit restricted rejection of finalize after consumption
+- Consumed-portion P&L treatment (C-B9) and sold-serial balancing (U4), or the §4.6 whole-transaction rejection rule
 
 **Before P6 supplier returns**
 
@@ -331,6 +362,67 @@ variance             = carrying_removed − commercial_return − landed_release
 The journal still balances. Supplier AP / GRNI / advance amounts stay the PHASE-2 waterfall. Landed clearing legs stay the PHASE-2 landed rules. The design does **not** silently drop the difference and does **not** rewrite layer commercial cents to equal MWAC.
 
 **[Owner decision C-B6]:** confirm this variance treatment, or replace it. **U5** still owns the CoA code and mapping. Until C-B6 and the mapping are approved, P6 implementation that posts GL for bulk returns is blocked. Operational P6 design may proceed; it must not invent an account.
+
+### 1.8 Provenance lots **[Recommended technical]**
+
+MWAC remains the on-hand carrying-amount method. Lots exist only to answer “where did this inbound quantity go?” and “may this quantity receive a purchase’s landed cost?”. They do **not** make valuation FIFO.
+
+**Identity**
+
+| Field | Rule |
+|-------|------|
+| `lot_id` | Inventory-owned bigint identity |
+| `source_kind` | `purchase_receipt`, `opening`, or `positive_adjustment` |
+| `purchase_receipt_item_id` | Required and UNIQUE when `source_kind = purchase_receipt`; otherwise NULL |
+| `opening_item_id` / `adjustment_item_id` | Required for the matching non-purchase kind |
+| `variant_id`, original `branch_id`, `qty_received_milli` | Immutable after create |
+
+A purchase lot is 1:1 with `purchase_receipt_items`. Purchasing keeps commercial/landed layer cents. Inventory keeps physical disposition buckets. Inventory does not become the owner of PHASE-2 commercial valuation.
+
+**Openings and positive adjustments** create provenance lots with `source_kind` `opening` or `positive_adjustment`. Those lots **must not** receive a purchase’s landed cents. They still participate in FIFO outbound tracing so a later transfer, sale, or write-off can say which inbound quantity left. Without that classification, an opening quantity could be mistaken for a purchase receipt lot.
+
+**Quantity conservation** for each purchase lot, in milli-units:
+
+```
+qty_received
+  = qty_on_hand_receiving_branch
+  + Σ qty_on_hand_other_branches
+  + qty_in_transit
+  + qty_sold
+  + qty_written_off
+  + qty_returned_to_supplier
+```
+
+Every bucket is `≥ 0`. The same identity holds for opening/adjustment lots, except `qty_returned_to_supplier` stays 0.
+
+**PHASE-2 layer reconciliation** for a purchase receipt item:
+
+- `lot.qty_received = purchase_receipt_items.quantity`
+- `lot.qty_returned_to_supplier = purchase_receipt_items.quantity_returned`
+- `qty_received − qty_returned_to_supplier = purchase_receipt_items.quantity_remaining`
+- `quantity_remaining` equals the sum of the physical buckets other than returned
+- Layer remaining is supplier-return capacity. It is **not** receiving-branch on-hand, and it is **not** MWAC value.
+
+**Uniqueness and locking**
+
+- `lot_id` is unique. Purchase lots are UNIQUE on `purchase_receipt_item_id`. Opening lots are UNIQUE on `opening_item_id`. Positive-adjustment lots are UNIQUE on `adjustment_item_id`.
+- Disposition buckets for one lot are columns or child rows owned by that `lot_id`. On-hand child rows are UNIQUE on `(lot_id, branch_id)`. In-transit child rows are UNIQUE on `(lot_id, transfer_item_id)`.
+- Every bucket is constrained `≥ 0`. After every mutation, §1.8 conservation must hold or the transaction rolls back.
+- A transaction that will change a lot locks that lot `FOR UPDATE` by ascending `lot_id` in §1.3.5 step 10, then re-reads buckets. Concurrent consumers serialize on the lot row. The second waiter re-reads and rejects if the requested quantity exceeds the remaining eligible bucket.
+
+**Atomic outbound.** Every StockLedger outbound writes lot-bucket changes in the same transaction as the balance quantity/value update:
+
+- Transfer, sale, write-off, and negative adjustment consume **on-hand lots at the operating branch FIFO** by inbound time, then `lot_id`.
+- Supplier return of bulk **does not use FIFO**. It consumes the purchase lot identified by the return line’s `purchase_receipt_item_id`. If that lot does not have enough on-hand quantity at the returning branch, the return is rejected.
+- Serialized outbound does not consume a bulk lot. Serial identity is the provenance record.
+
+`qty_on_hand` at the operating branch cannot go negative.
+
+**Transfers.** Dispatch decreases source on-hand lot qty and increases `qty_in_transit` by the same milli-units, recording `transfer_item_id`. Receive decreases in-transit and increases destination on-hand by those same lot quantities. In-transit reverse restores source on-hand. Lot identity travels with the goods. MWAC still issues source average and receives frozen value.
+
+**Value.** Lot rows do not store MWAC carrying amount. Landed cents later attributed to a lot are stored on immutable disposition rows (§4.5), not by rewriting lot identity.
+
+**Serialized provenance.** Serialized units are not bulk lots. Current branch, `in_transit`, `sold`, `adjusted_out`, and supplier-returned status are read from the serial row. A purchase serial may receive that purchase’s landed cents only while §4.6 allows the whole finalize. Opening and positive-adjustment serials never receive a purchase’s landed cents.
 
 ---
 
@@ -390,12 +482,44 @@ These three cases are different:
 | Case | Quantity | Inventory value | Journal |
 |------|----------|-----------------|---------|
 | **New physical count / write-off** (`purpose = adjustment`) | New signed delta | Bulk outbound at **current** MWAC (D2). Bulk inbound at supplied cost (D2). Serial at unit cost. | New adjustment journal at the value actually applied now. Roles C-A2. |
-| **Correct an erroneous historical adjustment** (`purpose = compensation`) | Opposite of the original posted quantity, if still feasible | **Recommended:** reverse the original movement’s frozen `value_delta_cents`, not today’s average. If later movements mean that exact reverse would make quantity or value negative, **reject** exact compensation and require a new physical adjustment with reason. | After GL go-live, reverse the original journal amounts with frozen account IDs when exact value reverse succeeds. |
+| **Correct an erroneous historical adjustment** (`purpose = compensation`) | Opposite of the original posted quantity, if still feasible under §2.4.1 | **Recommended:** reverse the original movement’s frozen `value_delta_cents`, not today’s average, and only when provenance proves feasibility. Aggregate non-negative quantity/value is **not** sufficient. If exact reverse is infeasible, **reject** and require a new physical adjustment with reason. | After GL go-live, reverse the original journal amounts with frozen account IDs when exact value reverse succeeds. |
 | **Transfer reverse while goods remain in transit** | Restore source quantity | Restore the **frozen** dispatch value (C-B7). Not a new MWAC issue. | Reverse the dispatch journal using frozen accounts. |
 
 **Why compensation cannot “just use current MWAC”.** Example: opening 10 units at 100 cents (value 1,000). Later receipts blend the average to 150. A compensation that removes those 10 units at current MWAC would remove 1,500 and leave the remaining pool understated or overstated relative to the original error. Using today’s average corrects quantity and applies a *new* economic event; it does not undo the original valuation.
 
 **[Owner decision C-B10]:** confirm exact-value compensation when feasible, with reject-and-replace by a physical adjustment when not feasible. Alternative: always treat compensation as a new current-MWAC adjustment and accept that historical cost is not restored. This document recommends exact-value reverse and does **not** mark C-B10 approved.
+
+#### 2.4.1 Why aggregate non-negative balances are not enough
+
+Example: positive adjustment +10 at 100 cents. Those 10 units are later issued. A later receipt brings 10 units at 200 cents. Branch quantity is 10 and value is 2,000. Removing 10 units and the original 1,000 cents would leave quantity 0 and value 1,000, which violates the zero-quantity invariant. A check that only requires quantity ≥ 0 and value ≥ 0 is therefore not a proof that the original inbound is still on hand.
+
+Provenance lots can prove remaining unconsumed quantity **without** turning MWAC into FIFO valuation. MWAC still issues current average. The lot only records whether the original inbound quantity is still in this branch’s on-hand bucket.
+
+**Original positive inbound** (`opening` or `positive_adjustment`, or any inbound compensation of a positive document):
+
+Exact reverse is recommended only when all of the following hold:
+
+1. The original document is posted and has not already been compensated.
+2. The provenance lot for that inbound still has `qty_on_hand` at the operating branch equal to the quantity being reversed. Transferred, sold, written-off, or already compensated quantity fails this test.
+3. Removing that quantity and the original frozen `value_delta_cents` leaves `qty_after ≥ 0` and `value_after ≥ 0`.
+4. If `qty_after = 0`, then `value_after` must be 0.
+5. No later landed or revaluation event has changed the value attributable to that still-on-hand inbound in a way the frozen original delta cannot unwind. Openings and positive adjustments are not landed-cost eligible, so this mainly blocks reverse after an owner-approved revaluation if one is later added.
+
+If any check fails, reject exact compensation.
+
+**Original negative outbound** (write-off / negative adjustment):
+
+Exact reverse restores the original issued quantity and **adds back** the original frozen outbound value, not current MWAC. It is recommended only when:
+
+1. The original document is posted and has not already been compensated.
+2. The original lot-consumption rows still show that quantity in `qty_written_off` and those rows have not already been restored.
+3. Restoring quantity and original value does not overflow numeric bounds.
+
+Aggregate on-hand after the original write-off is irrelevant: the goods are not on hand. The proof is the unrestored write-off lot consumption plus the frozen original value.
+
+**Serialized adjustments.** Exact reverse of a serialized inbound is recommended only if that same serial is still `in_stock` at the operating branch. Exact reverse of a serialized write-off is recommended only if that same serial is still `adjusted_out` from the original document and has not been restored. Otherwise reject.
+
+**Fallback.** If exact compensation is rejected, the operator posts a new physical adjustment with reason. That fallback uses current MWAC for bulk outbound and supplied cost for bulk inbound. Serial fallback uses the unit’s current cost rules for a new physical adjustment. It does not pretend to undo the original valuation. C-B10 remains unresolved.
 
 Completed transfer: **[Existing]** no un-receive in Gate 4. A later correction is a new transfer or adjustment — not an un-receive.
 
@@ -447,7 +571,7 @@ Each needs separate implementation approval because Stage 1B is frozen:
 1. Mandatory bulk cost on openings and positive adjustments (D2).
 2. Inventory value fields + `valuation_seq` + StockLedger writing them (D1).
 3. Bulk transfer movements carrying frozen value (C-B7).
-4. Inventory receipt-lot remaining and FIFO consumption for landed attribution (§4.5).
+4. Provenance lots and FIFO consumption for landed attribution (§1.8 / §4.5).
 5. Zero-quantity valuation events for landed capitalization.
 6. Movement types already planned for Purchasing (`purchase`, `purchase_return`) and later Sales — outside this integration's first slice but same StockLedger rule.
 7. GL-state columns on opening/adjustment/transfer headers.
@@ -569,7 +693,7 @@ D5 includes **basic** landed costs. It does **not** authorize the restricted wor
 
 ### 4.4 Unresolved landed dependencies (explicit)
 
-U1 (tax — purchase totals may stay `tax_total = 0` per PHASE-2 until designed), U4, U5, U9, U11, U13, U14, U17, U18, C-L1, C-B6, C-B9.
+U1 (tax — purchase totals may stay `tax_total = 0` per PHASE-2 until designed), U4, U5, U9, U11, U13, U14, U17, U18, C-L1, C-B6, C-B9. While U4 or C-B9 is unresolved, §4.6 rejects the whole finalize rather than inventing a sold-serial or consumed-bulk treatment.
 
 ### 4.5 Landed capitalization after goods have moved **[Recommended technical C-B5, with Owner decision C-B9]**
 
@@ -582,31 +706,22 @@ The earlier proposal “add all capitalized bulk landed-cost cents to current re
 
 Existing lifecycle does **not** forbid those outflows. Stage 1B already allows transfers and adjustments. Sales are later, but the beta design must not assume they cannot happen before freight is finalized. A “hold all outbound until landed finalize” restriction is **not** adopted: it is not enforced today and would block ordinary transfer/sale-before-freight operations.
 
-**Receipt-lot trace (Inventory-owned, additive).** MWAC does not preserve lot identity for carrying amount. Landed attribution still needs to know where a receipt’s remaining quantity went:
-
-- On purchase receive, Inventory records a receipt lot: receiving branch, variant, received milli-qty, remaining disposition buckets.
-- Bulk outbound (transfer dispatch, negative adjustment, later sale, supplier return) consumes lots **FIFO by receipt time, then receipt-item id**. This tracing rule is recommended because PHASE-2 already reverses landed capitalization FIFO. It is a technical tracing rule, not a change of on-hand MWAC valuation.
-- Transfer dispatch moves lot quantity into in-transit; receive places it at destination; in-transit reverse restores it to source.
-- Supplier returns continue to use PHASE-2 layer remaining for commercial/landed release. Lot remaining and layer remaining must reconcile for returned quantity.
+**Provenance.** Landed attribution uses §1.8 purchase lots only. Opening and positive-adjustment lots are ineligible. PHASE-2 still computes line/layer `delta` and posting-layer links.
 
 **At a bulk capitalize event** for layer landed cents `L`:
 
-1. PHASE-2 still computes line/layer `delta` and posting-layer links. Those purchasing records stay unchanged.
-2. Determine current disposition quantities of that layer’s not-yet-returned quantity:
-   - still on hand at the receiving branch
-   - on hand at other branches
-   - in transit
-   - sold
-   - written off / adjusted out
-3. Allocate `L` across those buckets with PHASE-2 largest remainder. Stable order: receiving-branch on-hand, other branches by `branch_id`, in transit by transfer id, sold, written off.
-4. Apply without rewriting historical movements or journals:
+1. Lock using §1.3.5, including involved transfer headers if any lot quantity is in transit.
+2. Read current disposition quantities of that layer’s not-yet-returned quantity from the purchase lot buckets.
+3. Allocate `L` across those buckets with PHASE-2 largest remainder. Stable order: receiving-branch on-hand, other branches by `branch_id`, in transit by `transfer_item_id`, sold, written off.
+4. Persist one immutable `landed_disposition_allocations` row per non-zero bucket: expense posting id, lot id, bucket, branch or transfer item, quantity basis, cents. Rows are append-only.
+5. Apply without rewriting historical movements or journals:
    - **On hand at a branch:** append a zero-qty valuation event; increase that branch/variant `inventory_value_cents` by the bucket cents; MWAC rises; `valuation_seq` advances under the balance lock.
-   - **In transit:** increase that transfer line’s frozen in-transit value by the bucket cents. Destination later receives commercial frozen value **plus** this landed increment.
-   - **Sold:** do **not** rewrite the sale movement or original COGS journal. **[Owner decision C-B9]** posts either a current-period COGS catch-up or a landed consumption variance. U4 remains the sold-unit policy for serials; bulk consumed qty needs the same explicit choice.
-   - **Written off:** do **not** rewrite the adjustment movement. C-B9 analogously chooses catch-up loss vs variance.
-5. Company inventory / COGS / variance must absorb exactly `L`. No cent is dropped.
+   - **In transit:** increase that transfer line’s frozen in-transit value by the bucket cents. Destination later receives commercial frozen value **plus** this landed increment. In-transit reverse restores source quantity **and** that incremented in-transit value.
+   - **Sold:** do **not** rewrite the sale movement or original COGS journal. **[Owner decision C-B9]** would post either a current-period COGS catch-up or a landed consumption variance. That choice is **not** approved.
+   - **Written off:** do **not** rewrite the adjustment movement. C-B9 analogously would choose catch-up loss vs variance. That choice is **not** approved.
+6. The immutable bucket cents must sum exactly to `L`. Reconciliation rejects a capitalize event whose stored disposition cents do not equal the posting amount.
 
-**Serialized path.** Specific identification already names the unit. Apply landed cents to that unit’s `serial_units.cost` if the unit is `in_stock` at any branch or `in_transit`. Do not rewrite `sold` units while U4 remains “do not rewrite sold COGS”. `adjusted_out` units follow C-B9 / write-off policy; until decided, do not silently add cost to a unit that is no longer an asset.
+**Serialized path.** Specific identification already names the unit. Apply landed cents to that unit’s `serial_units.cost` only if the unit is `in_stock` at any branch or `in_transit`, **and** only when the whole finalize is allowed by the P5 rejection rule below. Persist one immutable `landed_disposition_allocations` row per capitalized serial: posting id, `serial_unit_id`, status/location, cents. Those serial cents, plus any bulk bucket cents for the same posting, must sum exactly to the posting’s capitalized amount. Do not rewrite `sold` units while U4 remains “do not rewrite sold COGS”. There is currently **no** approved balancing treatment for sold-serial landed cents. `adjusted_out` units likewise have no approved C-B9 treatment. Opening and positive-adjustment serials are ineligible.
 
 **Worked bulk example.** Receive 10 at branch A, commercial 1,000 cents. Transfer 4 to branch B and receive them. Finalize landed 500 cents; no supplier return.
 
@@ -616,11 +731,31 @@ Existing lifecycle does **not** forbid those outflows. Stage 1B already allows t
 - A on-hand value += 300; B on-hand value += 200.
 - Do **not** add 500 to A’s remaining 6 units.
 
-If instead those 4 had been sold, 300 still go to A on-hand and 200 wait on C-B9.
+If instead those 4 had been sold, P5 must **not** capitalize 300 and leave 200 unresolved. The entire finalize is rejected while C-B9 is open.
 
-**If C-B9 is left undecided at P5 implementation time**, the enforceable restriction is: `FinalizePurchaseExpense` **rejects** a bulk or serial capitalize that has any sold or written-off disposition, and rejects transfer/in-transit disposition until the lot-trace tables exist. That restriction is a gate, not a silent capitalization into remaining on-hand.
+**Multiple expenses / partial receipts / returns**
 
-C-B5 is now the disposition-attribution design above. It is recommended technical design, not owner-approved. C-B9 is the new owner decision for consumed-portion accounting.
+- A later expense on the same purchase re-reads current lot buckets and writes a new immutable allocation set. Earlier allocation rows stay unchanged.
+- A later partial receipt creates new purchase lots. Deferred consume capitalizes onto those new lots only.
+- Pre-finalize supplier returns increase `qty_returned_to_supplier` and reduce PHASE-2 net; excluded cents never enter lots.
+- Post-finalize supplier returns use PHASE-2 landed release against capitalized lots and MWAC outbound for carrying value. C-B6 remains open for the commercial vs MWAC difference.
+- Transfer reverse after an in-transit landed increment restores the incremented in-transit value to source on-hand value and moves the same lot quantities back. Landed cents are not dropped.
+
+### 4.6 P5 rejection while U4 or C-B9 is unresolved
+
+`FinalizePurchaseExpense` evaluates the capitalize set **after** acquiring the §1.3.5 locks and **before** any recognition, supplier-ledger row, posting, valuation event, serial-cost update, or lot-value write.
+
+Reject the **entire** finalize transaction, leaving the expense `draft`, if any of the following is true:
+
+- any serialized unit on the capitalize set is `sold` and U4 still has no owner-approved balancing treatment;
+- any serialized unit on the capitalize set is `adjusted_out` and C-B9 is unresolved;
+- any bulk purchase-lot quantity is in `qty_sold` or `qty_written_off` and C-B9 is unresolved;
+- provenance lots are missing or fail §1.8 conservation / PHASE-2 layer reconciliation;
+- a restricted funding or disposition path in §4.3 is present without its required approval.
+
+No partial capitalization of the still-on-hand share is allowed. Transfer and in-transit dispositions of otherwise eligible on-hand/in-transit quantity may proceed only when lots exist and every consumed/sold/written-off/sold-serial bucket in that capitalize set is empty, or when the relevant owner treatments have been approved.
+
+C-B5 remains recommended technical design, not owner-approved. C-B9 and U4 remain unresolved.
 
 ---
 
@@ -632,7 +767,7 @@ C-B5 is now the disposition-attribution design above. It is recommended technica
 
 ```
 Docs: P0 review (still not approved) + this design review
-  → P1 → P2 → P3 → P4 (receive writes MWAC inbound values and receipt lots)
+  → P1 → P2 → P3 → P4 (receive writes MWAC inbound values and purchase provenance lots)
   → P5 basic landed (disposition attribution; restricted where U13/U14/U17 require)
   → P6 returns (C-B6 before bulk return valuation/GL)
   → P7 posting engine + periods (D4) + role mappings (U5)
@@ -654,9 +789,11 @@ See §1.6 for the precise pre-implementation gates.
 3. Bulk average is independent per branch and variant: a receipt at branch A does not change branch B's average.
 4. Negative bulk adjustment decreases quantity and value at the pre-issue average (per confirmed C-B1); operator cost is not used.
 5. When bulk quantity reaches zero, inventory value is zero.
-6. Replay of valuation records in `valuation_seq` order reconstructs quantity and value.
+6. Replay of valuation records in `valuation_seq` order reconstructs quantity and value, and rejects gaps, duplicates, or a balance mismatch.
 7. Cost-less on-hand bulk cannot be issued (until C-B3 cutover).
 8. Intermediate MWAC products are computed with NUMERIC/BCMath and overflow is rejected.
+8a. After C-B1 confirmation, each non-emptying floor issue leaves an unissued residual strictly less than 1 cent versus that issue’s exact rational; the zero-quantity issue clears remaining cents.
+8b. Provenance-lot buckets conserve received quantity; openings and positive adjustments never receive a purchase landed cent; supplier return consumes the identified purchase lot.
 
 **Inventory accounting**
 
@@ -682,6 +819,8 @@ See §1.6 for the precise pre-implementation gates.
 22. Restricted funding/disposition/credit-note paths are rejected with no partial stock or ledger rows.
 23. Landed cents follow current disposition; they are not all added to receiving-branch remaining stock after transfers, in-transit moves, sales, or write-offs.
 24. Historical movements and journals are not rewritten by later landed capitalization.
+24a. While U4 or C-B9 is unresolved, a finalize that would capitalize onto sold, adjusted-out, sold-lot, or written-off quantity is rejected in full before any posting or valuation write.
+24b. Immutable landed disposition cents sum exactly to the capitalized amount. Opening and positive-adjustment lots never receive purchase landed cents.
 
 **Supplier returns**
 
@@ -692,7 +831,7 @@ See §1.6 for the precise pre-implementation gates.
 **Cross-cutting**
 
 28. Branch isolation on openings, adjustments, transfers, and journals.
-29. Concurrency: two outbound bulk issues on the same balance cannot oversell quantity or value; two receives cannot double-apply inbound value.
+29. Concurrency: two outbound bulk issues on the same balance cannot oversell quantity or value; two receives cannot double-apply inbound value; lock acquisition follows the §1.3.5 total order.
 30. Inventory valuation (serial costs + bulk MWAC + in-transit) reconciles to Inventory GL by branch and company after go-live.
 31. Existing Stage 1B quantity tests remain green except where an approved additive cost rule intentionally changes validation (e.g. bulk cost now required).
 
@@ -717,23 +856,23 @@ U1, U2, U3, U4, U5, U6, U7, U8, U9, U10, U11, U12, U13, U14, U15, U17, U18, U19,
 | B4–B10, B12–B14, B16–B20 | **Still open** |
 | B13 audit-trail / Activitylog | **Still open** |
 
-### 6.3 Affected C-items after 2026-12-27 refinement
+### 6.3 Affected C-items after 2026-12-27 refinement and concurrency clarification
 
 None of these rows is owner-approved by this refinement.
 
 | ID | Classification | Recommendation / status | Blocks |
 |----|----------------|-------------------------|--------|
 | C-B0 | Recommended technical | Store value + `valuation_seq` on `stock_balances` | P4 implementation until accepted or replaced |
-| C-B1 | Recommended technical + financial rounding confirmation | Floor outbound; owner should confirm because COGS timing changes | P4 money-bearing outbound |
+| C-B1 | Recommended technical + financial rounding confirmation | Floor outbound; per-issue residual strictly < 1 cent; zero-qty issue clears remaining cents. Owner confirmation still required | P4 money-bearing outbound |
 | C-B2 | MWAC invariant | Zero qty ⇒ zero value; residual on last issue | P4 |
 | C-B3 | Owner decision | Cost-less stock cutover; reject-until-valued until decided | P4 outbound of existing unvalued bulk |
-| C-B4 | Recommended technical | Header lock, then balances in `(branch_id, variant_id)` order | P4 concurrent transfers |
+| C-B4 | Recommended technical | Global order: purchase/expense/return/receipt → transfer/adjustment/opening → receipt items → serials → balances → lots → transfer lines → posting links | P4/P5 concurrent transfers and finalize |
 | C-B5 | Recommended technical | Disposition attribution of landed cents; earlier “add all to current on-hand” withdrawn | P5 |
 | C-B6 | Owner decision | Confirm MWAC vs commercial variance treatment; U5 maps the account | P6 GL / bulk return valuation |
 | C-B7 | D1 consequence | Freeze transfer dispatch value; restore same cents on receive/reverse | Transfer valuation; GL still needs C-A3 |
 | C-B8 | Owner decision | Bulk sales-return restock cost; B9 still open | Sales returns |
-| C-B9 | Owner decision (**new**) | Consumed/written-off landed cents: COGS/loss catch-up vs variance. Until decided, P5 may reject finalize after consumption | P5 if consumption occurred |
-| C-B10 | Owner decision (**new**) | Compensation: exact original value vs current MWAC. Recommend exact reverse when feasible | B2-INVGL / correction valuation |
+| C-B9 | Owner decision (**new**) | Consumed/written-off landed cents: COGS/loss catch-up vs variance. Until decided, §4.6 rejects the entire finalize | P5 if consumption occurred |
+| C-B10 | Owner decision (**new**) | Compensation: exact original value vs current MWAC. Recommend exact reverse only when provenance proves feasibility | B2-INVGL / correction valuation |
 | C-S1 | Owner decision | Zero serial acquisition cost | Serialized openings |
 | C-S2 | D1 consequence | Sale COGS = identified serial cost. Sales workflow still unauthorized | None for costing method |
 | C-S3 | Proposal | Sales-return serial restock at original cost; B9 open | Sales returns |

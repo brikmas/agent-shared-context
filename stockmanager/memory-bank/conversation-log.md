@@ -13,6 +13,7 @@ Use with **`backlog.md`** (status) and **`activeContext.md`** (current focus).
 
 | Topic | Chat | Backlog / status |
 |-------|------|------------------|
+| ChatGPT concurrency and landed edge-case clarification | 2026-12-27 | docs only; P0 not approved; P1 NOT authorized |
 | ChatGPT costing-design review remediation | 2026-12-27 | docs only; P0 not approved; P1 NOT authorized |
 | ChatGPT handoff file in shared context | 2026-12-27 | `stockmanager/cursor-to-chatgpt.md`; shared commit `d2e4aba` |
 | Standing rule: mirror docs/memory-bank to agent-shared-context | 2026-12-27 | `.cursor/rules/shared-context.mdc` |
@@ -49,6 +50,13 @@ Use with **`backlog.md`** (status) and **`activeContext.md`** (current focus).
 ---
 
 ## Session notes
+
+### 2026-12-27 — ChatGPT concurrency and landed edge-case clarification
+
+- Read `stockmanager/chatgpt-prompt-to-cursor-final-concurrency-review.md`.
+- Clarified `docs/BETA-COSTING-ACCOUNTING-DESIGN.md` only, plus minimum pointers.
+- One global lock order; provenance lots with conservation; `valuation_seq` integrity; P5 rejects the whole finalize while U4/C-B9 remain open; C-B10 requires provenance, not aggregate non-negative balances; C-B1 floor residual is strictly less than 1 cent per non-emptying issue.
+- No app/migrations/tests/packages/config. Stock Manager repo not committed. P0 not approved. P1 not authorized. Open decisions remain unresolved.
 
 ### 2026-12-27 — ChatGPT costing-design review remediation
 
