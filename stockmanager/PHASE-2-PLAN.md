@@ -623,7 +623,7 @@ Equivalently, as a roll-forward: recognitions (commercial invoice recognitions +
 | Entity | Role |
 |--------|------|
 | `supplier_payments` | Outflow from `financial_account_id`; mandatory `settlement_branch_id`; full amount → advance first, owned by that settlement branch |
-| `supplier_payment_allocations` | amount > 0; target ∈ {commercial purchase, landed expense payable recognition, opening AP}; sum ≤ payment; target branch must equal the payment settlement branch |
+| `supplier_payment_allocations` | amount > 0; target ∈ {commercial purchase, landed expense payable recognition, opening AP}; sum ≤ payment; commercial and landed payable targets must match the payment's settlement branch; opening-AP allocations are disabled pending U20 owner decision |
 
 **Naming note:** Earlier drafts used `payment_allocations` and `purchase_payment_allocations`. Those names are **retired** for Purchasing. Sales/AR may keep its own `payment_allocations` table (MASTER-SRS Sales section) — different module, different FK targets. Phase 2 Purchasing/P8 uses **only** `supplier_payment_allocations`.
 
