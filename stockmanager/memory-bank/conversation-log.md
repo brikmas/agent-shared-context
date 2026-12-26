@@ -57,6 +57,7 @@ Use with **`backlog.md`** (status) and **`activeContext.md`** (current focus).
 - Clarified `docs/BETA-COSTING-ACCOUNTING-DESIGN.md` only, plus minimum pointers.
 - One global lock order; provenance lots with conservation; `valuation_seq` integrity; P5 rejects the whole finalize while U4/C-B9 remain open; C-B10 requires provenance, not aggregate non-negative balances; C-B1 floor residual is strictly less than 1 cent per non-emptying issue.
 - No app/migrations/tests/packages/config. Stock Manager repo not committed. P0 not approved. P1 not authorized. Open decisions remain unresolved.
+- Mirrored to shared-context commit `7b49d72`, including `stockmanager/cursor-to-chatgpt.md`.
 
 ### 2026-12-27 — ChatGPT costing-design review remediation
 

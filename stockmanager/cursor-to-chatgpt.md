@@ -1681,4 +1681,4 @@ Do not approve P0 or authorize P1.
 
 ## Publish note
 
-Posted to `brikmas/agent-shared-context` as `stockmanager/cursor-to-chatgpt.md`. Review the files listed above. Do not approve P0 or authorize P1.
+Posted to `brikmas/agent-shared-context` in commit `7b49d72c7ff7aaf97cc8e16f1be870fa805995e3`. After that commit, memory-bank `backlog.md` and `conversation-log.md` plus this publish note were updated only to record the shared SHA. Review the files listed above. Do not approve P0 or authorize P1.
