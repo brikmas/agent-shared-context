@@ -28,11 +28,14 @@ Agents: read this at session start (with `activeContext.md`). Update when we dis
 | `phase-3-blueprint` | Phase 3 blueprint: sales/POS, customers/AR, registers, sales returns, expenses, statements | `pending` | Recommended in report §4 (B3-BP), parallel to P1–P8; not authorized |
 | `docs-commit` | Commit untracked `docs/PHASE-2-PLAN.md` + modified docs/memory bank | `pending` | Risk R9; needs owner commit authorization |
 | `beta-scope-thin-accounting` | Clarify "no temporary accounting" vs PHASE-2 decision #1 / Gate P7 "thin Accounting" wording | `pending` | Wording conflict, not necessarily design conflict |
-| `beta-scope-cogs` | Decide inventory cost method (serial specific-ID; bulk avg vs FIFO) for COGS + valuation | `pending` | Not decided anywhere; `unit_cost` nullable on openings/adjustments/movements; bulk has no cost layers |
-| `beta-scope-inventory-gl` | GL posting for existing openings/adjustments/transfers (branch-attributed Inventory) | `pending` | Touches accepted Inventory → needs documented dependency + separate approval |
-| `beta-scope-tax` | Sales/purchase tax (U1) in or out of beta | `pending` | Beta scope silent |
-| `beta-scope-statements` | Define "essential financial statements" + period closing in beta | `pending` | SRS §12 lists 10 reports + period close |
-| `beta-scope-open-decisions` | Map PHASE-2 U5/U9–U14/U17–U20 to beta restricted scope | `pending` | "Advanced landed-cost credit notes" ≈ U17/U18 restricted scope; inter-branch settlement ≈ U20 |
+| `beta-scope-cogs` | Inventory costing D1/D2 | `done` | 2026-12-26 owner-approved; design in BETA-COSTING-ACCOUNTING-DESIGN.md. Residual C-B* still pending |
+| `beta-costing-residual` | Confirm C-B0/C-B1/C-B3/C-B6 and related costing proposals | `pending` | Blocks P4 implementation |
+| `beta-scope-inventory-gl` | Additive Inventory GL design D3 | `done` | 2026-12-26 design authorized; account roles C-A2/C-A3 + U5 still pending; implementation not authorized |
+| `beta-periods` | Periods + closed-period protection D4 | `done` | 2026-12-26 in beta; C-P* policies still pending |
+| `beta-landed` | Basic landed costs in beta D5 | `done` | 2026-12-26; funding/accounts/U13/U14/U17/U18 still pending |
+| `beta-scope-tax` | Sales/purchase tax (U1) in or out of beta | `pending` | Not decided by 2026-12-26 approvals |
+| `beta-scope-statements` | Define "essential financial statements" (Cash Flow in/out) | `pending` | Period close now in beta (D4); statement list still open |
+| `beta-scope-open-decisions` | Map PHASE-2 U5/U9–U14/U17–U20 to beta restricted scope | `pending` | D5 did not approve those restricted paths |
 | `phase-2-u16` | U16 owner decision: AP-funded excluded/deferred landed cents | `done` | Resolved 2026-12-19 — Option A (per PHASE-2-PLAN §2.3) |
 | `phase-2-p1` | Suppliers module scaffold + schema | `pending` | Blocked on P0 approval + explicit implement auth |
 | `phase-2-p2` | Supplier CRUD + opening balance (domain ledger) | `pending` | |

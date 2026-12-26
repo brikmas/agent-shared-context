@@ -5,7 +5,7 @@
 **Status:** Gate **P0** blueprint — **P0.6 remediation, review round 2 + U16 Option A + final consistency review + ChatGPT QA Phase 0 remediation** (batch-independent cumulative commercial valuation; layer-scoped FIFO landed reversals; PostgreSQL-safe idempotency race recovery; zero-weight landed allocation; canonical supplier ledger / allocation / serialization rules; full landed AP recognition at finalize through Landed Cost Clearing; credit-note lifecycle; purchase closure; operational-record vs GL-journal boundary; module ownership; semantic account roles before CoA; supplier/branch dimensions on journal lines; settlement-branch ownership of supplier payments). Not approved; pending owner review. **Gate P1 is not started and is not authorized** until the project owner provides explicit approval after independent review.
 **Depends on:** Phase 0, Phase 0.5, Phase 1 Stage 1A Catalog, Stage 1B Inventory Gates 1–5 (closed)  
 **Sources:** [`docs/MASTER-SRS.md`](MASTER-SRS.md), Discovery & Architecture Report, [`docs/PHASE-1-PLAN.md`](PHASE-1-PLAN.md), Gate 1–5 acceptance history, memory bank  
-**Last updated:** 2026-12-22 (ChatGPT QA Phase 0: settlement-branch ownership of supplier payments)
+**Last updated:** 2026-12-26 (pointer only: owner-approved beta costing D1–D2 and landed-in-beta D5; P0 still not approved; P1 not authorized). Costing, Inventory GL, and period-control design: [`docs/BETA-COSTING-ACCOUNTING-DESIGN.md`](BETA-COSTING-ACCOUNTING-DESIGN.md).
 
 ---
 
@@ -1078,7 +1078,7 @@ Cross-ref: return commercial/AP waterfall §7; capitalization accounts §6.2; St
 | Kind | At receive | After landed finalize | Cost-basis report |
 |------|------------|----------------------|-------------------|
 | Serialized | `serial_units.cost` = commercial (+ landed already applied) | Update **eligible** `in_stock` units; U4: do not change **sold** units | Sum of serial costs |
-| Bulk | Movement `unit_cost` = commercial (historical, immutable) | Receipt layer fields above | `Σ (commercial_remaining + landed_remaining)` per open layers |
+| Bulk | Movement `unit_cost` = commercial (historical, immutable) | Receipt layer fields above | **After owner decision D1 (2026-12-26):** on-hand bulk carrying amount is perpetual moving weighted average per branch and variant ([`BETA-COSTING-ACCOUNTING-DESIGN.md`](BETA-COSTING-ACCOUNTING-DESIGN.md) §1.3). Receipt layers remain purchasing traceability for commercial/landed cents and supplier returns. The earlier layer-sum cost-basis (`Σ (commercial_remaining + landed_remaining)`) is **not** the on-hand MWAC valuation. Supplier-return inventory value vs layer commercial cents is unresolved (**C-B6**). |
 
 #### Landed capitalization — separate payment from capitalization (Finding B)
 
@@ -2002,10 +2002,10 @@ MASTER-SRS Accounting schema, extended only as required for Phase 2 posting and 
 
 | | |
 |--|--|
-| **Scope** | Receipts; §4.5 atomicity/idempotency; additive movement types; bulk + serial; status rollup; receipt layer valuation; `grni` sub-ledger credit (`posted_to_gl=false`) |
+| **Scope** | Receipts; §4.5 atomicity/idempotency; additive movement types; bulk + serial; status rollup; receipt layer valuation; `grni` sub-ledger credit (`posted_to_gl=false`). **D1/D2 (2026-12-26):** receipt also writes bulk MWAC inbound value and requires purchase-line cost; serialized cost remains specific identification. Design: [`BETA-COSTING-ACCOUNTING-DESIGN.md`](BETA-COSTING-ACCOUNTING-DESIGN.md) §1. |
 | **Exclusions** | GL journals and any Accounting module dependency (§5.6) |
-| **Tests** | Partial/complete; over-receive reject; receive after close rejected; IMEI; §12 commercial valuation (V1–V4) and idempotency matrices; Inventory regression |
-| **Deps** | P3 |
+| **Tests** | Partial/complete; over-receive reject; receive after close rejected; IMEI; §12 commercial valuation (V1–V4) and idempotency matrices; Inventory regression; bulk MWAC inbound blend per branch/variant |
+| **Deps** | P3; costing confirmations C-B0 / C-B1 / C-B3 before P4 **implementation** (design §1.6). P0 still not approved. |
 | **Acceptance** | Only receive mutates stock; each receipt commits stock + layers + `grni` credit atomically; no journal rows exist |
 
 ---
@@ -2014,7 +2014,7 @@ MASTER-SRS Accounting schema, extended only as required for Phase 2 posting and 
 
 | | |
 |--|--|
-| **Scope** | Expenses; §6.1 algorithm + residual; overrides (incl. zero-weight rule); `purchase_expense_payable_recognitions` (U16 Option A); postings (incl. excluded / deferred disposition, and deferred disposition inside `ClosePurchase` / finalize-after-close), posting-layer links, per-serial rows; apply to serials + bulk receipt layers. Records store semantic roles (§5.6.1), not CoA account IDs. `paid_expense` postings require the U13 role choice |
+| **Scope** | Expenses; §6.1 algorithm + residual; overrides (incl. zero-weight rule); `purchase_expense_payable_recognitions` (U16 Option A); postings (incl. excluded / deferred disposition, and deferred disposition inside `ClosePurchase` / finalize-after-close), posting-layer links, per-serial rows; apply to serials + bulk receipt layers. Records store semantic roles (§5.6.1), not CoA account IDs. `paid_expense` postings require the U13 role choice. **D5 (2026-12-26):** basic landed costs are in beta; D5 does **not** approve U13/U14/U17 restricted paths. Bulk landed capitalization vs MWAC: [`BETA-COSTING-ACCOUNTING-DESIGN.md`](BETA-COSTING-ACCOUNTING-DESIGN.md) §4 (C-B5/C-B6 unresolved) |
 | **Tests** | §12 landed allocation, landed recognition / clearing, and closure matrices; partial-receive finalize; sold serial unchanged (U4) |
 | **Deps** | P4; U16 resolved (**Option A approved 2026-12-19**); **U14** (pending) and **U17** (pending). Full scope needs both. A restricted scope (no excluded/deferred dispositions; `accrued_clearing` disabled) may start **only with explicit owner authorization** (§2.3.1). **U13** must be chosen before a `paid_expense` posting can freeze `credit_role` (§5.6.1); this dependency is flagged and is not an approval of either freight treatment |
 | **Acceptance** | Allocation matches documented math |
@@ -2036,7 +2036,7 @@ MASTER-SRS Accounting schema, extended only as required for Phase 2 posting and 
 
 | | |
 |--|--|
-| **Scope** | Accounting module; CoA and `account_role_mappings` (after U5 and related mapping decisions); financial accounts; `app/Support/Accounting` contracts + `GeneralLedgerPoster` implementation (§5.6 / §5.6.1); posting/reverse; live posting for all financial Actions; idempotent back-post of P2–P6 rows (journals only, from stored roles); journal-line supplier/branch dimensions (§9.4); `RecognizeSupplierInvoice` with `purchase_invoice_recognitions` (§5.2); opening GL cutover §8 |
+| **Scope** | Accounting module; CoA and `account_role_mappings` (after U5 and related mapping decisions); financial accounts; `app/Support/Accounting` contracts + `GeneralLedgerPoster` implementation (§5.6 / §5.6.1); posting/reverse; live posting for all financial Actions; idempotent back-post of P2–P6 rows (journals only, from stored roles); journal-line supplier/branch dimensions (§9.4); `RecognizeSupplierInvoice` with `purchase_invoice_recognitions` (§5.2); opening GL cutover §8; **accounting periods and closed-period posting protection** (D4; policy choices in [`BETA-COSTING-ACCOUNTING-DESIGN.md`](BETA-COSTING-ACCOUNTING-DESIGN.md) §3 remain unresolved) |
 | **Exclusions** | Re-creating or altering receipts, stock movements, layers, postings, or sub-ledger rows |
 | **Tests** | Debit=credit; immutability; one journal per posting key under retries and concurrent back-post; role resolution and mapping freeze; journal-line dimensions; sub-ledger↔GRNI/AP/advance/clearing controls; unposted-difference report reaches 0; recognition cap and idempotency (§12) |
 | **Deps** | P2–P6 domain data paths; U5 (and U9/U11/U13 account mapping). P7 refuses to seed or post until the mappings required by the journals being posted are owner-approved |

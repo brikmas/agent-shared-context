@@ -2,6 +2,8 @@
 
 ## Current focus
 
+**2026-12-26**: Owner approved five **beta design** decisions only: (D1) serial specific identification + bulk MWAC per branch/variant; (D2) mandatory bulk cost on openings/purchases/positive adjustments, negative adjustments at current average; (D3) additive GL design for openings/adjustments/transfers, StockLedger unchanged as sole writer; (D4) accounting periods + closed-period protection in beta; (D5) basic landed costs in beta, funding/accounts/restricted workflows still need approval. Design: [`docs/BETA-COSTING-ACCOUNTING-DESIGN.md`](../../docs/BETA-COSTING-ACCOUNTING-DESIGN.md). **P0 not approved. P1 not started / not authorized.** Unselected decisions (tax, CoA, Cash Flow, audit trail, U10/U20, landed funding, period policies, C-* design choices) remain open.
+
 **2026-12-24**: Owner shared a proposed **Beta Release Scope** (multi-branch business beta; PKR; full double-entry for supported flows). Status: **proposed — pending owner approval**; does **not** authorize Gate P1. Reconciliation gaps recorded in `backlog.md` (`beta-scope-*`). Note: `docs/PHASE-2-PLAN.md` is ahead of this file — U16 **resolved (Option A)**; U17–U20 open (see plan §2.3 / §2.3.1, updates 2026-12-20 / 12-22).
 
 **2026-12-19**: Phase 2 **Gate P0.6 review round 2** documentation remediation (P0.6 was NOT APPROVED by independent review). Blueprint: [`docs/PHASE-2-PLAN.md`](../../docs/PHASE-2-PLAN.md). §2.1 decisions **unchanged**. **Gate P1 is NOT STARTED and NOT AUTHORIZED.**
@@ -33,7 +35,7 @@
 
 ## Next steps
 
-1. Independent re-review of P0.6 round 2  
-2. Owner approves/amends Beta Release Scope; reconcile PHASE-2-PLAN + SRS sequencing with it  
-3. Owner resolves open U-decisions (U10, U14, U17–U20, CoA U5/U9/U11/U13) or approves restricted scope  
-4. Only then: explicit authorize Gate P1  
+1. Independent review of `docs/BETA-COSTING-ACCOUNTING-DESIGN.md` and remaining P0 blueprint  
+2. Owner resolves remaining costing/period/account-role choices (C-B1, C-B3, C-B6, C-A2, C-A3, C-P*) and open U-decisions, or explicitly authorizes restricted scopes  
+3. Owner approves/amends remaining Beta Release Scope items  
+4. Only then: P0 approval and explicit authorize Gate P1  

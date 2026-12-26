@@ -13,6 +13,8 @@ Use with **`backlog.md`** (status) and **`activeContext.md`** (current focus).
 
 | Topic | Chat | Backlog / status |
 |-------|------|------------------|
+| Approved beta costing/periods/landed design | 2026-12-26 | D1–D5 docs only; P0 not approved; P1 NOT authorized |
+| Upload review docs to agent-shared-context | 2026-12-26 | shared commit `ee27b4a`; app repo not committed |
 | Beta Release Scope proposed + reconciliation | 2026-12-24 | `beta-scope*`; proposed only; P1 NOT authorized |
 | Phase 2 P0.6 review round 2 remediation | 2026-12-19 | `phase-2-p0`, `phase-2-u16`; P1 NOT authorized |
 | Phase 2 P0.6 six-blocker remediation | 2026-12-16 | superseded by P0.6 round 2 |
@@ -43,6 +45,13 @@ Use with **`backlog.md`** (status) and **`activeContext.md`** (current focus).
 ---
 
 ## Session notes
+
+### 2026-12-26 — Approved beta decisions + technical design (docs only)
+
+- Owner approved D1 costing, D2 mandatory bulk cost, D3 additive Inventory GL design, D4 periods in beta, D5 basic landed costs in beta.
+- Wrote `docs/BETA-COSTING-ACCOUNTING-DESIGN.md`. Pointers added to SRS, PHASE-1, PHASE-2, BETA-SCOPE-RECONCILIATION. Residual C-* and all unselected U/B items left unresolved.
+- No app/migrations/tests/packages/config. No commit/push. P0 not approved. P1 not authorized.
+- Earlier the same day: review docs uploaded to `brikmas/agent-shared-context` at `ee27b4a` (that upload is historical; this design update was not re-uploaded).
 
 ### 2026-12-24 — Beta Release Scope (proposed)
 

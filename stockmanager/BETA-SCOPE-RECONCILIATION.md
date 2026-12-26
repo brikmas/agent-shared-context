@@ -4,6 +4,8 @@
 **Subject:** Independent assessment of the proposed *Stock Manager — Beta Release Scope* (multi-branch business beta) against existing documentation and implementation.  
 **Status:** Analysis only. The beta scope is **proposed, not approved**. This report does **not** approve Phase 2 Gate P0, does **not** authorize Gate P1, does **not** resolve any owner decision, and does **not** change any approved architecture decision or Master SRS requirement.
 
+**2026-12-26 addendum:** The owner approved five beta decisions (costing D1, mandatory bulk cost D2, additive Inventory GL design D3, periods in beta D4, basic landed costs in beta D5). Those approvals do **not** approve the rest of the beta scope, P0, or P1. Technical design: [`docs/BETA-COSTING-ACCOUNTING-DESIGN.md`](BETA-COSTING-ACCOUNTING-DESIGN.md). Sections below that describe B1/B2/B3/B11/B21 as fully undecided are historical to 2026-12-24; current status is in the design document §6.2. Unselected items (tax, CoA codes, Cash Flow, audit-trail scope, U10, U20, landed funding/accounts, etc.) remain unresolved.
+
 **Labels used throughout**
 
 | Label | Meaning |
@@ -230,9 +232,9 @@ Numbered **B1–B21** for tracking only. None is decided here.
 
 | ID | Decision | Beta impact |
 |----|----------|-------------|
-| B1 | Inventory cost method: serialized (specific identification using `serial_units.cost`?) and bulk (FIFO layers vs weighted average) | **Blocks the beta** (COGS, valuation, S3) |
-| B2 | Make cost mandatory on all bulk inbound (openings/adjustments) going forward; treatment of existing cost-less rows | **Blocks the beta** (valuation reconciliation). Changes frozen Inventory → separate approval |
-| B3 | GL treatment of openings (e.g. opening equity), adjustments (gain/loss), transfers (branch-attributed inventory, in-transit) | **Blocks the beta** (inventory ↔ GL reconciliation) |
+| B1 | Inventory cost method: serialized (specific identification using `serial_units.cost`?) and bulk (FIFO layers vs weighted average) | **Resolved 2026-12-26 (D1):** serial specific identification; bulk MWAC per branch/variant. Residual design choices C-B1/C-B6 etc. remain |
+| B2 | Make cost mandatory on all bulk inbound (openings/adjustments) going forward; treatment of existing cost-less rows | **Partially resolved 2026-12-26 (D2):** cost mandatory on openings, purchases, positive adjustments. Existing cost-less rows remain **C-B3**. Additive Inventory change still needs implementation approval |
+| B3 | GL treatment of openings (e.g. opening equity), adjustments (gain/loss), transfers (branch-attributed inventory, in-transit) | **Design authorized 2026-12-26 (D3).** Account roles/codes and in-transit tagging remain unresolved (C-A2, C-A3, U5). Still blocks Inventory↔GL go-live |
 | B4 | Sales tax/GST in beta (with U1) | **Blocks S3** |
 | B5 | Customer credit policy: credit limits, walk-in customer, required identity fields (CNIC) | **Blocks S4**; S3 cash sales can proceed |
 | B6 | Discount and price-override authority, PIN override mechanism | **Blocks S3** (SRS §13 requires audited, rate-limited PIN overrides) |
@@ -240,7 +242,7 @@ Numbered **B1–B21** for tracking only. None is decided here.
 | B8 | Cash register session model (per user vs per drawer, blind close, over/short account); branch-specific pricing yes/no | **Blocks S2** (pricing: S3) |
 | B9 | Sales return policy: window, refund vs store credit, restock vs quarantine status for devices | **Blocks S5** |
 | B10 | Sale void/cancel after completion; revenue/COGS recognition timing | **Blocks S3** |
-| B11 | Exact list of beta financial statements and reports; Cash Flow in or out; period closing in or out | **Blocks B9**; the period-close decision affects the P7 design |
+| B11 | Exact list of beta financial statements and reports; Cash Flow in or out; period closing in or out | **Period close resolved in-beta 2026-12-26 (D4).** Statement list and Cash Flow inclusion remain open. Period policy choices C-P2–C-P10 remain open |
 | B12 | Expense approval workflow and funding sources | **Blocks S6** |
 | B13 | Audit-trail requirement (SRS module 01) — `created_by` columns only vs Activitylog package (needs dependency approval) | Blocks beta acceptance if a full audit log is required |
 | B14 | Customer opening balances (AR cutover) and customer advances | **Blocks pilot go-live** if the business has existing receivables |
@@ -250,7 +252,7 @@ Numbered **B1–B21** for tracking only. None is decided here.
 | B18 | Optional acceleration: move P7 engine ahead of P4 (changes decision #1 order) | Optional; does not block |
 | B19 | Serial-number (non-IMEI) uniqueness, deferred in Gate 1 | Can remain pending if all beta serialized products use IMEI; risk otherwise |
 | B20 | Same-branch inter-account transfers (register → bank deposits) in beta | **Blocks cash reconciliation** (beta §2 item 18) |
-| B21 | Are landed costs in the beta? If yes: which funding sources | Determines whether U4/U9/U11/U13/U14 become beta blockers |
+| B21 | Are landed costs in the beta? If yes: which funding sources | **Landed in beta resolved 2026-12-26 (D5).** Funding sources, counter-accounts, and restricted workflows remain open and still gate those paths |
 
 ### 6.3 Decision impact summary
 

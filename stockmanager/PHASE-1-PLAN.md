@@ -4,7 +4,7 @@
 **Status:** **Closed** — Stage 1A + Stage 1B Gates 1–5 accepted (2026-12-15). Next milestone: [`docs/PHASE-2-PLAN.md`](PHASE-2-PLAN.md) (Purchasing).  
 **Depends on:** Phase 0 + Phase 0.5 closed  
 **Sources:** [`docs/MASTER-SRS.md`](MASTER-SRS.md), [`docs/IMPLEMENTATION-PLAN.md`](IMPLEMENTATION-PLAN.md), Phase 0/0.5 patterns, Phase 1 review (2026-12-07)  
-**Last updated:** 2026-12-15 (status closeout pointer only; body retained as historical SoT for Phase 1)
+**Last updated:** 2026-12-26 (pointer only; Phase 1 body remains the historical Stage 1A/1B SoT). Owner-approved 2026-12-26 costing (serialized specific identification; bulk moving weighted average; mandatory bulk cost on openings and positive adjustments) is an **additive** post-1B design in [`docs/BETA-COSTING-ACCOUNTING-DESIGN.md`](BETA-COSTING-ACCOUNTING-DESIGN.md). It does not reopen closed Gate 1–5 acceptance. Implementation of those additive Inventory changes still requires separate authorization. Stage 1B remains frozen.
 
 **SRS mapping:** Project Phase 1 = SRS “Catalog and inventory” (SRS sequence step 2).
 
